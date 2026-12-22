@@ -1,0 +1,8 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font:600 15px sans-serif;user-select:none}canvas{position:fixed;inset:0;touch-action:none}
+#hud,#menu,.pad{position:fixed;z-index:1}#hud{left:12px;top:10px;background:#000a;padding:8px;border-radius:8px;max-width:55%}#menu{right:12px;top:10px}
+.pad{bottom:16px;display:flex;gap:10px}#steer{left:20px}#pedals{right:20px}button{background:#000a;color:#fff;border:2px solid #fff8;border-radius:12px;padding:9px 12px;font:inherit;touch-action:none}.pad button{width:92px;height:84px}button:active{background:#e8a317}</style></head><body>
+<div id="hud"></div><div id="menu"><button id="cam">Camera</button> <button id="night">Night</button> <button id="rain">Rain</button> <button id="reset">Restart</button></div>
+<div class="pad" id="steer"><button data-k="left">Left</button><button data-k="right">Right</button></div>
+<div class="pad" id="pedals"><button data-k="brake">Brake</button><button data-k="gas">Drive</button></div>
+<script src="main.js"></script></body></html>
