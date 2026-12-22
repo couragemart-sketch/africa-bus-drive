@@ -10,14 +10,90 @@ const ren = new T.WebGLRenderer({ antialias: true }); ren.setPixelRatio(Math.min
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(65, 1, .1, 900);
 const resize = () => { ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
-const KEY = 'abd-save-v1', fresh = () => ({ z: 10, pax: 0, cash: 0, hits: 0, leg: 0, fuel: 100, cond: 100, waiting: null, legs: 0, rating: 100, mark: 0, paint: 0 });
+const KEY = 'abd-save-v1', fresh = () => ({ z: 10, pax: 0, cash: 0, hits: 0, leg: 0, fuel: 100, cond: 100, waiting: null, legs: 0, rating: 100, mark: 0, paint: 0, bus: 'starter', owned: ['starter'] });
 let save = fresh(); try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 setLeg(save.leg);
 if (save.waiting?.length !== stops.length) save.waiting = stops.map(p => p.waiting);
 const world = createWorld(scene), bus = createBus(scene), traffic = createTraffic(scene), env = createEnvironment(scene);
 const s = bus.state, $ = q => document.querySelector(q);
 const store = () => { save.z = s.z; localStorage.setItem(KEY, JSON.stringify(save)); };
-bus.reset(save.z);
+// id, name, price, seats, top km/h, fuel economy, comfort, body
+const spec = (id, name, price, seats, top, eco, comfort, len, h, mass, force, power, look = {}) => ({ id, name, price, seats, top, eco, comfort, len, h, mass, force, power, ...look });
+const FLEET = [
+  spec('starter', 'Starter Commuter Minibus', 35000, 14, 120, 1.4, 2, 5.4, 2.38, 2300, 7000, 90000),
+  spec('midi', 'Coaster-class Midi-Bus', 125000, 30, 110, 1.15, 3, 7.4, 2.9, 4800, 13000, 150000, { paint: 0xf2f3f0, trim: 0x14513a }),
+  spec('rural', 'Classic Rural Commuter', 75000, 45, 90, .9, 1, 8.6, 3, 7500, 17000, 160000, { paint: 0xeeeadc, trim: 0x2b64a8, nose: 1.6, rack: true }),
+  spec('intercity', 'Intercity Coach', 190000, 55, 120, .85, 3, 11, 3.4, 12000, 30000, 320000, { paint: 0xf2f3f0, trim: 0x84233a, tag: true }),
+  spec('luxury', 'Luxury Coach', 255000, 49, 130, .8, 4, 11.8, 3.55, 13000, 34000, 380000, { paint: 0xb9bfc4, trim: 0x0f6e6e, tag: true }),
+  spec('flagship', 'Flagship Premium Coach', 320000, 44, 135, .75, 5, 12.4, 3.65, 14000, 38000, 430000, { paint: 0x1b2340, trim: 0xb8933f, tag: true })];
+let test = null, mirrors = 1, frame = 0;
+const model = () => FLEET.find(f => f.id === (test || save.bus)) || FLEET[0];
+bus.setModel(model()); bus.reset(save.z);
+document.querySelector('#tr .row').insertAdjacentHTML('afterbegin', '<button data-t="garage">Garage</button><button data-t="mirror">Mirrors: side</button>');
+const garage = document.createElement('div');
+garage.style.cssText = 'position:fixed;z-index:5;inset:6% 12%;overflow:auto;background:#0b2a1df7;padding:12px;border-radius:12px;display:none';
+document.body.append(garage);
+function showGarage() {
+  garage.innerHTML = `<b>Garage. Cash $${save.cash.toLocaleString()}</b> <button data-a="close">Close</button>` + FLEET.map(f => {
+    const own = save.owned.includes(f.id);
+    return `<p><b>${f.name}</b><br>${f.seats} seats, ${f.top} km/h, fuel economy ${f.eco}, comfort ${f.comfort}/5<br><button data-a="get" data-id="${f.id}">${own ? (save.bus === f.id && !test ? 'Driving' : 'Drive') : 'Buy $' + f.price.toLocaleString()}</button> ${own ? '' : `<button data-a="test" data-id="${f.id}">Test drive</button>`}</p>`;
+  }).join('');
+  garage.style.display = 'block';
+}
+garage.onclick = e => {
+  const { a, id } = e.target.dataset, f = FLEET.find(x => x.id === id);
+  if (!a) return;
+  if (a === 'close') return void (garage.style.display = 'none');
+  if (a === 'get' && !save.owned.includes(id)) { if (save.cash < f.price) return; save.cash -= f.price; save.owned.push(id); }
+  if (a === 'get') { save.bus = id; test = null; } else test = id;
+  save.pax = 0; bus.setModel(model()); store(); showGarage();
+};
+// Mirrors: low-resolution rear cameras drawn over the view, one refreshed every other frame.
+const over = new T.Scene(), flat = new T.OrthographicCamera(0, 1, 1, 0, -1, 1), rear = new T.PerspectiveCamera(38, 16 / 9, .3, 260);
+const views = [[1.45, 2], [-1.45, 2], [0, 0]].map(([x, side]) => {
+  const rt = new T.WebGLRenderTarget(256, 144); rt.texture.repeat.x = -1; rt.texture.offset.x = 1;
+  const q = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: rt.texture, depthTest: false })), edge = new T.Mesh(q.geometry, new T.MeshBasicMaterial({ color: 0x111111, depthTest: false }));
+  edge.scale.set(1.06, 1.1, 1); edge.renderOrder = -1; q.add(edge); over.add(q); return { rt, q, x, side };
+});
+function drawMirrors() {
+  const show = mode > 0 ? mirrors : 0, W = innerWidth, H = innerHeight;
+  if (!show) return;
+  const boxes = [[14, 138, 112, 68], [W - 126, 188, 112, 68], [W / 2 - 90, 78, 180, 52]];
+  views.forEach((v, n) => { const [x, y, w, h] = boxes[n]; v.q.visible = v.side || show === 2; v.q.position.set(x + w / 2, H - y - h / 2, 0); v.q.scale.set(w, h, 1); });
+  const n = (frame >> 1) % (show === 2 ? 3 : 2), v = views[n];
+  if (frame % 2 === 0) {
+    const eye = new T.Vector3(v.x, v.side ? 1.9 : model().h + .6, v.side ? s.len / 2 - .8 : -s.len / 2 - .4), look = new T.Vector3(v.x * 1.8, 1.2, -40);
+    bus.mesh.updateMatrixWorld(true); bus.mesh.localToWorld(eye); bus.mesh.localToWorld(look);
+    rear.position.copy(eye); rear.lookAt(look);
+    bus.cab.visible = false; ren.setRenderTarget(v.rt); ren.render(scene, rear); ren.setRenderTarget(null); bus.cab.visible = true;
+  }
+  flat.right = W; flat.top = H; flat.updateProjectionMatrix();
+  ren.autoClear = false; ren.render(over, flat); ren.autoClear = true;
+}
+const dash = document.createElement('canvas'); dash.width = 720; dash.height = 160;
+dash.style.cssText = 'position:fixed;z-index:1;pointer-events:none;top:auto;right:auto;left:50%;bottom:4px;width:360px;height:80px;transform:translateX(-50%)';
+document.body.append(dash);
+function drawDash(gas) {
+  dash.style.display = mode === 1 ? 'block' : 'none';
+  if (mode !== 1) return;
+  const g = dash.getContext('2d'), v = Math.abs(s.v), rpm = 800 + (v % 6.5) / 6.5 * 1700 + (gas ? 400 : 0);
+  g.clearRect(0, 0, 720, 160); g.fillStyle = '#10161bee'; g.beginPath(); g.roundRect(0, 0, 720, 160, 60); g.fill();
+  g.textAlign = 'center'; g.lineCap = 'round';
+  const dial = (x, y, r, part, label, value) => {
+    g.lineWidth = 8; g.strokeStyle = '#33424d'; g.beginPath(); g.arc(x, y, r, 2.36, 7.07); g.stroke();
+    const a = 2.36 + 4.71 * Math.min(1, part);
+    g.strokeStyle = '#ff6a3d'; g.lineWidth = 5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * (r - 6), y + Math.sin(a) * (r - 6)); g.stroke();
+    g.fillStyle = '#fff'; g.font = 'bold 24px sans-serif'; g.fillText(value, x, y + r * .6); g.font = '16px sans-serif'; g.fillText(label, x, y + r * .95);
+  };
+  dial(95, 78, 68, v * 3.6 / 160, 'km/h', Math.round(v * 3.6));
+  dial(625, 78, 68, rpm / 3500, 'rpm', Math.round(rpm / 100) * 100);
+  dial(490, 80, 44, 1 - s.air * .5, 'air', '');
+  g.fillStyle = '#7fe0a8'; g.font = 'bold 60px sans-serif'; g.fillText(s.gear, 360, 100);
+  g.fillStyle = '#33424d'; g.fillRect(200, 126, 320, 12); g.fillStyle = save.fuel < 20 ? '#ff5040' : '#e8a317'; g.fillRect(200, 126, 3.2 * save.fuel, 12);
+  const blink = performance.now() % 700 < 350;
+  g.font = 'bold 28px sans-serif';
+  for (const [icon, x, on, color] of [['⬅', 210, blink && (s.hazard || s.signal === 1), '#3f3'], ['➡', 420, blink && (s.hazard || s.signal === -1), '#3f3'], ['P', 250, s.park, '#f54'], [s.lights === 2 ? 'HI' : 'LO', 300, s.lights, '#6bf'], ['⚠', 385, s.hazard && blink, '#f54']]) { g.fillStyle = on ? color : '#33424d'; g.fillText(icon, x, 36); }
+}
 const panel = document.createElement('div'), map = document.createElement('canvas');
 panel.style.cssText = 'position:fixed;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b2a1df2;padding:14px;border-radius:12px;text-align:center;display:none';
 panel.innerHTML = '<div id="tmsg" style="margin-bottom:10px"></div><button data-t="fuel"></button> <button data-t="fix"></button> <button data-t="paint"></button> <button data-t="turn"></button>';
@@ -94,6 +170,8 @@ bus.onHiss = () => burst(.6, 'highpass', 2500, .25, 'brake');
 bus.onTick = () => burst(.04, 'bandpass', 1800, .6);
 
 function tap(t) {
+  if (t === 'garage') { if (Math.abs(s.v) < 1) showGarage(); return; }
+  if (t === 'mirror') { mirrors = (mirrors + 1) % 3; $('[data-t=mirror]').textContent = 'Mirrors: ' + ['off', 'side', 'full'][mirrors]; }
   if (t === 'cam') { mode = (mode + 1) % 3; bus.view(mode); }
   if (t === 'night') env.toggleNight();
   if (t === 'rain') env.toggleRain();
@@ -106,7 +184,7 @@ function tap(t) {
   if (t === 'turn') {
     save.legs++; save.rating = Math.round(save.rating * .7 + Math.max(0, 100 - 20 * (save.hits - save.mark)) * .3); save.mark = save.hits;
     save.leg = leg ? 0 : 1; setLeg(save.leg); world.clear();
-    save.waiting = stops.map(p => p.waiting); bus.reset(10); chime(); store();
+    save.waiting = stops.map(p => Math.round(p.waiting * model().seats / 14)); bus.reset(10); chime(); store();
   }
   if (t === 'paint') { const open = PAINT.filter(p => save.legs >= p[2] * 2); save.paint = (save.paint + 1) % open.length; bus.setLivery(PAINT[save.paint][1]); store(); }
   if (t === 'left') s.signal = s.signal === 1 ? 0 : 1;
@@ -134,7 +212,7 @@ function loop(now) {
   const gas = input.gas && !s.park && s.gear !== 'N' && (save.fuel > 0 || Math.abs(s.v) < 6);
   const before = s.z;
   bus.update(dt, { ...input, gas }, env.grip(), save.pax);
-  save.fuel = Math.max(0, save.fuel - Math.abs(s.z - before) / 120);
+  save.fuel = Math.max(0, save.fuel - Math.abs(s.z - before) / (85 * model().eco));
   const y = roadY(s.z);
   if (Math.abs(s.v) > 1) s.v -= (roadY(s.z + 2) - roadY(s.z - 2)) / 4 * 4 * dt; // gravity on climbs
   bus.mesh.position.y = y; bus.mesh.rotation.x = -(roadY(s.z + 2) - roadY(s.z - 2)) / 4;
@@ -152,8 +230,8 @@ function loop(now) {
       if (open !== i && (i === lastStop ? save.pax : save.waiting[i])) { open = i; chime(); }
       if (timer > .35) {
         timer = 0;
-        if (i === lastStop && save.pax) { save.pax--; save.cash += 8; }
-        else if (save.waiting[i] && save.pax < 14) { save.waiting[i]--; save.pax++; }
+        if (i === lastStop && save.pax) { save.pax--; if (!test) save.cash += 8; }
+        else if (save.waiting[i] && save.pax < model().seats) { save.waiting[i]--; save.pax++; }
       }
     }
   } else open = -1;
@@ -169,6 +247,6 @@ function loop(now) {
   for (const [t, on] of [['left', s.signal === 1], ['right', s.signal === -1], ['hazard', s.hazard], ['park', s.park], ['D', s.gear === 'D'], ['N', s.gear === 'N'], ['R', s.gear === 'R']]) $(`[data-t=${t}]`).classList.toggle('on', on);
   auto += dt; if (auto > 3) { auto = 0; store(); }
   $('#hud').textContent = `${Math.round(Math.abs(s.v) * 3.6)} km/h | ${save.pax} aboard | $${save.cash} | fuel ${Math.round(save.fuel)}% | ${save.hits} crashes. ${note}`;
-  ren.render(scene, cam); requestAnimationFrame(loop);
+  ren.render(scene, cam); frame++; drawMirrors(); drawDash(gas); requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

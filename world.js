@@ -6,9 +6,12 @@ const M = { trunk: mat(0x5a3d24), leaf: mat(0x4f6b2a), leaf2: mat(0x73802f), roc
 const G = { trunk: new T.CylinderGeometry(.18, .35, 4, 5), leaf: new T.SphereGeometry(2.6, 7, 5), rock: new T.DodecahedronGeometry(2.4), grass: new T.ConeGeometry(.16, .55, 4), pole: new T.CylinderGeometry(.12, .16, 8, 5), box: new T.BoxGeometry(1, 1, 1), head: new T.SphereGeometry(.22, 7, 6) };
 const wall = c => { const k = document.createElement('canvas'); k.width = k.height = 64; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 64, 64); g.fillStyle = '#29424f'; for (let y = 6; y < 60; y += 14) for (let x = 5; x < 60; x += 15) g.fillRect(x, y, 9, 8); const t = new T.CanvasTexture(k); t.colorSpace = T.SRGBColorSpace; return new T.MeshLambertMaterial({ map: t }); };
 const WALLS = ['#d9cfbc', '#b9c4cc', '#c98f6b', '#e8e4da'].map(wall);
+G.roof = new T.ConeGeometry(.71, 1, 4).rotateY(Math.PI / 4);
+const TIN = [mat(0x9a3b2a), mat(0x8e979c), mat(0x39604a)], GUM = mat(0x5f7d5a), BARK = mat(0xc9bfae);
+const GLYPH = { W: '101101101111101', E: '111100111100111', L: '100100100100111', C: '111100100100111', O: '111101101101111', M: '101111111101101', T: '111010010010010', U: '101101101101111', A: '010101111101101', R: '110101110101101' };
 const RIDGE = mat(0x3f5f32), EARTH = mat(0x9c5a36), TAR = mat(0x505254);
 // floors min/max, buildings per chunk
-const TOWN = { harare: [7, 22, 26], ruwa: [3, 5, 14], marondera: [4, 10, 18], rusape: [3, 6, 14], mutare: [4, 11, 16] };
+const TOWN = { harare: [7, 22, 26], ruwa: [3, 5, 14], marondera: [4, 10, 18], rusape: [3, 6, 14], mutare: [4, 11, 16], headlands: [3, 4, 6], nyazura: [3, 4, 8] };
 function texture(base, draw) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d'); g.fillStyle = base; g.fillRect(0, 0, 256, 256);
@@ -47,7 +50,7 @@ function build(i) {
   let seed = i * 97 + 13;
   const rnd = (a, b) => a + (seed = (seed * 16807) % 2147483647) / 2147483647 * (b - a);
   const put = (geo, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
-    o.position.set(x, y + roadY(z), z); o.scale.set(sx, sy, sz); o.rotation.set(0, geo === G.box ? 0 : (x + z) % 3, 0); o.updateMatrix();
+    o.position.set(x, y + roadY(z), z); o.scale.set(sx, sy, sz); o.rotation.set(0, geo === G.box || geo === G.roof ? 0 : (x + z) % 3, 0); o.updateMatrix();
     const key = geo.uuid + material.uuid;
     if (!lists.has(key)) lists.set(key, [geo, material, []]);
     lists.get(key)[2].push(o.matrix.clone());
@@ -57,12 +60,34 @@ function build(i) {
   const zone = zoneAt(start + SIZE / 2), town = TOWN[zone];
   for (let n = 0; n < (town?.[2] || 0); n++) {
     const z = start + rnd(0, SIZE), sd = n % 2 ? 1 : -1, h = rnd(town[0], town[1]), d = rnd(6, 13), bx = roadX(z) + sd * (sd > 0 && (zone === 'harare' || zone === 'mutare') ? rnd(36, 60) : rnd(19, 38));
-    put(G.box, WALLS[n % 4], bx, h / 2, z, 8, h, d); put(G.box, M.pole, bx, h + .2, z, 8.4, .4, d + .4);
+    put(G.box, WALLS[n % 4], bx, h / 2, z, 8, h, d); if (zone === 'harare') put(G.box, M.pole, bx, h + .2, z, 8.4, .4, d + .4);
+    else { put(G.roof, TIN[n % 3], bx, h + 1, z, 9.6, 2, d + 1.4); for (const e of [-1, 1]) put(G.box, M.white, bx - sd * 5.6, 1.3, z + e * d / 2.4, .15, 2.6, .15); }
     if (zone !== 'harare') put(G.box, n % 3 ? M.shirt : M.roof, bx - sd * 4.8, 2.6, z, 1.8, .15, d);
   }
   if (town) for (let z = start; z < start + SIZE; z += 40) for (const sd of [-1, 1]) { put(G.pole, M.pole, roadX(z) + sd * 10, 3, z, .7, .75, .7); put(G.box, M.white, roadX(z) + sd * 9.2, 6, z, 1.6, .15, .4); }
   if (zone === 'ruwa' || zone === 'rusape') for (let z = start + 20; z < start + SIZE; z += 28) { const x = roadX(z) - 12; put(G.box, M.trunk, x, .5, z, 1.4, 1, 2.6); put(G.box, z % 56 < 28 ? M.shirt : M.white, x, 2.3, z, 2.4, .12, 3.2); put(G.head, M.skin, x - 1, 1.5, z); put(G.box, M.roof, x - 1, .8, z, .4, 1.1, .3); }
   if (zone === 'marondera') { const z = start + 150, x = roadX(z) - 15; put(G.box, M.shirt, x, 4.2, z, 9, .5, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2, z + d, .35, 4, .35); put(G.box, M.roof, x, .8, z + d / 2, .8, 1.6, .5); } }
+  const house = (x, z, n, sx = 5, sz = 4) => { put(G.box, WALLS[n % 4], x, 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, 3.5, z, sx + 1, 1.5, sz + 1); };
+  if (['ruwa', 'marondera', 'headlands', 'rusape', 'nyazura'].includes(zone)) {
+    for (let n = 0; n < 24; n++) house(roadX(start + 12 + (n >> 1) % 12 * 11) + (n % 2 ? 1 : -1) * (52 + n % 3 * 9), start + 12 + (n >> 1) % 12 * 22, n);
+    if (i % 2 === 0) {
+      const z = start + 120, x = roadX(z) - 30;
+      for (let n = 0; n < 3; n++) house(x - n * 9, z + n * 4, 3, 6, 18);
+      put(G.pole, M.white, x + 8, 3, z, .5, .75, .5); put(G.box, TIN[0], x + 8.8, 5.6, z, 1.6, .9, .08);
+      const m = sign(`${zone.toUpperCase()} SCHOOL`); m.position.set(roadX(z - 20) - 13, roadY(z - 20) + 2.6, z - 20); group.add(m);
+    }
+  }
+  if (['ruwa', 'marondera', 'wood', 'headlands'].includes(zone)) for (let r = 0; r < 4; r++) for (let z = start + 180; z < start + 290; z += 7) {
+    const x = roadX(z) + (i % 2 ? 1 : -1) * (21 + r * 5); put(G.pole, BARK, x, 5, z, 1.2, 1.25, 1.2); put(G.leaf, GUM, x, 11, z, .55, 1.3, .55);
+  }
+  if (!leg && start <= 5110 && start + SIZE > 5110) {
+    ['WELCOME TO', 'MUTARE'].forEach((word, row) => [...word].forEach((ch, k) => GLYPH[ch]?.split('').forEach((bit, p) => {
+      if (bit !== '1') return;
+      const col = k * 4 + p % 3 - (word.length * 4 - 1) / 2, up = (1 - row) * 6 + 4 - Math.floor(p / 3);
+      put(G.rock, M.leaf, roadX(5110) + 34 - col * .9, 2 + up * .95, 5110 + up * .45, .24, .22, .24);
+    })));
+    for (let up = 0; up < 12; up++) put(G.box, EARTH, roadX(5110) + 34, 1.5 + up * .95, 5111.2 + up * .45, 40, 1, .5);
+  }
   if (zone === 'pass') for (let n = 0; n < 30; n++) { const z = start + n * 10, sd = n % 2 ? 1 : -1, h = rnd(7, 16); put(G.rock, n % 7 ? RIDGE : M.rock, roadX(z) + sd * rnd(42, 70), h * .5, z, rnd(5, 9), h / 3, rnd(5, 9)); }
   for (const s of [stops[0], stops[stops.length - 1]]) for (let k = -4; k <= 4; k++) {
     const z = s.z + k * 7;
@@ -71,13 +96,6 @@ function build(i) {
     put(G.box, TAR, x + 20, .02, z, 20, .12, 7); put(G.box, M.white, x + 20, .1, z + 3.4, 11, .06, .18);
     if (k % 2 === 0) { put(G.box, M.roof, x + 28, 3.2, z, 4, .2, 6); put(G.box, M.white, x + 29.8, 1.6, z, .2, 3.2, .2); put(G.head, M.skin, x + 27.5, 1.6, z); put(G.box, M.shirt, x + 27.5, .8, z, .4, 1.1, .3); }
     if (k % 3) { put(G.box, k % 2 ? M.white : M.shirt, x + 21, 1.2, z, 4.6, 1.8, 1.9); put(G.box, TAR, x + 21, 1.7, z, 4, .6, 1.95); }
-  }
-  if (!leg && start <= 5100 && start + SIZE > 5100) {
-    const k = document.createElement('canvas'); k.width = 512; k.height = 256; const g = k.getContext('2d');
-    g.beginPath(); g.ellipse(256, 128, 244, 116, 0, 0, 7); g.fillStyle = '#9c4a2a'; g.fill(); g.lineWidth = 22; g.strokeStyle = '#3e7a2a'; g.stroke();
-    g.fillStyle = '#7fc142'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.fillText('WELCOME TO', 256, 110); g.fillText('MUTARE', 256, 185);
-    const m = new T.Mesh(new T.PlaneGeometry(16, 8), new T.MeshBasicMaterial({ map: new T.CanvasTexture(k), transparent: true }));
-    m.position.set(roadX(5100) + 20, roadY(5100) + 4.5, 5100); m.rotation.y = Math.PI; group.add(m);
   }
   for (let n = 0; n < (town ? 5 : zone === 'kopje' ? 34 : 70); n++) {
     const z = start + rnd(0, SIZE), x = roadX(z) + side() * (town ? rnd(55, 90) : rnd(15, 55)), k = rnd(.7, 1.25), leaf = n % 3 ? M.leaf : M.leaf2;

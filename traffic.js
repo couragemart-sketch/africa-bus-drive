@@ -38,7 +38,7 @@ export function createTraffic(scene) {
       const x = roadX(c.z) + c.off, slope = (roadY(c.z + 2) - roadY(c.z - 2)) / 4;
       c.mesh.position.set(x, roadY(c.z), c.z);
       c.mesh.rotation.set(-slope * c.dir, Math.atan((roadX(c.z + 2) - roadX(c.z - 2)) / 4) + (c.dir < 0 ? Math.PI : 0), 0, 'YXZ');
-      if (Math.abs(c.z - bus.z) < (c.len + 5.4) / 2 && Math.abs(x - bus.x) < 2.1) { hit = true; c.z = bus.z + (c.z > bus.z ? 45 : -45); }
+      if (Math.abs(c.z - bus.z) < (c.len + bus.len) / 2 && Math.abs(x - bus.x) < 2.1) { hit = true; c.z = bus.z + (c.z > bus.z ? 45 : -45); }
     }
     return hit;
   };

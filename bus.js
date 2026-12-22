@@ -40,7 +40,8 @@ export function createBus(scene) {
     wheels.push({ pivot, spin, front: z > 0 });
   }
   // Cab: right-hand drive (driver at -x). Nothing sits between the eye and the windshield.
-  box(cab, W, .25, .5, black, 0, 1.2, 2.15); box(cab, W, .05, 4.4, black, 0, .7, -.4);
+  const roll = (r, len, x, y, z, m) => { const o = new T.Mesh(new T.CylinderGeometry(r, r, len, 20), m); o.rotation.z = Math.PI / 2; o.position.set(x, y, z); cab.add(o); };
+  roll(.17, W, 0, 1.12, 2.15, M(0x2b3035)); roll(.2, .62, -.5, 1.2, 2.05, black); box(cab, W, .03, .04, chrome, 0, 1.2, 1.98); box(cab, W, .05, 4.4, black, 0, .7, -.4);
   box(cab, W, .06, 4, white, 0, 2.38, -.7);
   for (const s of [-1, 1]) {
     for (const z of [-2.4, -.9]) box(cab, .05, 1.1, .08, white, s * .96, 1.8, z);
@@ -48,38 +49,62 @@ export function createBus(scene) {
     const mz = s < 0 ? 1.7 : 2.5; box(cab, .15, .22, .05, black, s * 1.28, 1.55, mz); box(cab, .12, .18, .01, chrome, s * 1.28, 1.55, mz - .03);
   }
   for (const z of [.55, -.55, -1.45, -2.25]) for (const x of [-.55, .5]) { box(cab, .65, .12, .5, green, x, .95, z); box(cab, .65, .65, .12, green, x, 1.28, z - .25); }
-  const wheel = new T.Group(); wheel.position.set(-.5, 1.3, 1.75); wheel.rotation.x = .4; cab.add(wheel);
+  const hubcap = M(0x33383d);
+  const wheel = new T.Group();  wheel.position.set(-.5, 1.3, 1.75); wheel.rotation.x = .4; cab.add(wheel);
   const rim = new T.Mesh(new T.TorusGeometry(.22, .028, 8, 28), black), spoke = new T.Group();
-  wheel.add(rim, spoke); box(spoke, .43, .04, .03, black, 0, 0, 0); box(spoke, .04, .22, .03, black, 0, -.11, 0);
+  wheel.add(rim, spoke); box(spoke, .43, .04, .03, black, 0, 0, 0); box(spoke, .12, .09, .05, hubcap, 0, 0, 0); box(spoke, .04, .22, .03, black, 0, -.11, 0);
   const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 64;
   const ctx = canvas.getContext('2d'), tex = new T.CanvasTexture(canvas);
-  const dial = new T.Mesh(new T.PlaneGeometry(.3, .12), new T.MeshBasicMaterial({ map: tex })); dial.position.set(-.5, 1.45, 1.95); dial.rotation.y = Math.PI; cab.add(dial);
+  const dial = new T.Mesh(new T.PlaneGeometry(.3, .12), new T.MeshBasicMaterial({ map: tex })); dial.position.set(-.5, 1.45, 1.95); dial.rotation.y = Math.PI; cab.add(dial); dial.visible = false;
   let shown = '';
   const beam = new T.SpotLight(0xfff2cc, 0, 50, .5, .5, 0); beam.position.set(0, 1, 2.8); beam.target.position.set(0, 0, 18); mesh.add(beam, beam.target);
 
-  const s = { x: 0, z: 0, h: 0, v: 0, steer: 0, gear: 'D', park: false, lights: 0, signal: 0, hazard: false };
+  const s = { len: 5.4, air: 0, x: 0, z: 0, h: 0, v: 0, steer: 0, gear: 'D', park: false, lights: 0, signal: 0, hazard: false };
   let air = 0, pitch = 0, pv = 0, roll = 0, rv = 0, clock = 0, blinkOn = false;
   const api = { mesh, sprung, state: s, onHiss() {}, onTick() {} };
   api.reset = z => { Object.assign(s, { z, x: roadX(z) + 3.5, h: Math.atan(roadX(z + 1) - roadX(z)), v: 0, steer: 0, gear: 'D', park: false }); air = 0; };
   api.setGear = g => { if (Math.abs(s.v) < .5) s.gear = g; };
   api.view = mode => { body.visible = mode === 0; cab.visible = mode !== 0; wheels.forEach(w => { w.pivot.visible = mode === 0; }); };
   api.view(0);
+  const extra = new T.Group(), std = [...body.children]; body.add(extra); api.cab = cab; api.offset = new T.Vector3();
+  api.setModel = m => {
+    api.spec = m; s.len = m.len;
+    const starter = m.id === 'starter', half = m.len / 2;
+    std.forEach(o => (o.visible = starter));
+    extra.traverse(o => o.geometry?.dispose()); extra.clear();
+    if (!starter) {
+      const paint = M(m.paint), trim = M(m.trim), h = m.h - .55, nose = m.nose || 0, len = m.len - nose, mid = -nose / 2;
+      box(extra, 2.3, h, len, paint, 0, .55 + h / 2, mid);
+      box(extra, 2.33, .8, len - 1, glass, 0, m.h - .75, mid - .3); box(extra, 2.1, 1.1, .04, glass, 0, m.h - .9, half - nose + .02); box(extra, 1.9, .6, .04, glass, 0, m.h - .8, -half - .02);
+      for (let z = -half + 1; z < half - nose - 1; z += 1.3) box(extra, 2.35, .82, .08, paint, 0, m.h - .75, z);
+      box(extra, 2.34, .16, len, trim, 0, 1.25, mid); box(extra, 2.345, .06, len, gold, 0, 1.42, mid);
+      box(extra, 2.36, .3, .2, black, 0, .65, half); box(extra, 2.36, .3, .2, black, 0, .65, -half);
+      for (const x of [-.85, .85]) { box(extra, .35, .2, .05, head, x, .95, half + .02); box(extra, .2, .6, .05, tail, x * 1.2, 1.3, -half - .02); box(extra, .16, .14, .05, x > 0 ? ampL : ampR, x * 1.2, .95, half + .02); box(extra, .1, .45, .1, black, x * 1.55, m.h - .9, half - nose + .2); }
+      if (nose) { box(extra, 1.7, .8, nose, trim, 0, 1.05, half - nose / 2); box(extra, 1, .6, .05, chrome, 0, 1.05, half + .03); }
+      if (m.rack) for (let n = 0; n < 9; n++) box(extra, 1.3, .3 + (n % 3) * .12, .7, M([0x7a5a38, 0x8d8a62, 0x4d4a45][n % 3]), (n % 2 - .5) * .5, m.h + .22, -half + 1 + n * .6);
+      else box(extra, 1.6, .2, m.len * .4, chrome, 0, m.h + .1, -.5);
+      if (m.tag) for (const x of [-1.05, 1.05]) { const o = new T.Mesh(tyre, black); o.position.set(x, .38, -half + 3); extra.add(o); }
+    }
+    wheels.forEach((w, n) => { w.pivot.position.x = (n < 2 ? -1 : 1) * (starter ? .9 : 1.05); w.pivot.position.z = starter ? (w.front ? 1.85 : -1.75) : w.front ? half - (m.nose || 1) : -half + 1.8; });
+    api.offset.set(0, starter ? 0 : .35, starter ? 0 : half - (m.nose || 0) - 2.5); cab.position.copy(api.offset);
+  };
   api.setLivery = c => green.color.setHex(c);
   api.update = (dt, k, grip, pax) => {
-    const mass = 2300 + 75 * pax, old = s.v, dir = s.gear === 'D' ? 1 : s.gear === 'R' ? -1 : 0;
+    const p = api.spec, mass = p.mass + 75 * pax, old = s.v, dir = s.gear === 'D' ? 1 : s.gear === 'R' ? -1 : 0;
     const before = air; air += ((k.brake ? 1 : 0) - air) * Math.min(1, dt * (k.brake ? 2.8 : 7));
     if (before >= .5 && air < .5) api.onHiss();
-    const drive = k.gas && !s.park ? Math.min(7000, 90000 / Math.max(Math.abs(s.v), 1)) : 0;
+    const drive = k.gas && !s.park ? Math.min(p.force, p.power / Math.max(Math.abs(s.v), 1)) : 0;
     s.v += dir * drive / mass * dt;
     let slow = (Math.abs(s.v) > .05 ? .1 + s.v * s.v * 1.1 / mass : 0) + air * 6.5 * grip + (s.park ? 6 : 0);
     if (Math.abs(s.x - roadX(s.z)) > 8) slow += Math.abs(s.v) * .7;
     s.v = Math.sign(s.v) * Math.max(0, Math.abs(s.v) - slow * dt);
-    s.v = Math.max(-4, Math.min(33, s.v));
+    s.v = Math.max(-4, Math.min(p.top / 3.6, s.v));
     const lock = .6 / (1 + Math.abs(s.v) * .09);
     s.steer += (((k.left ? 1 : 0) - (k.right ? 1 : 0)) * lock - s.steer) * Math.min(1, dt * 2.5);
-    const cap = 4 * grip / Math.max(Math.abs(s.v), 1), yaw = Math.max(-cap, Math.min(cap, s.v / L * Math.tan(s.steer)));
+    const cap = 4 * grip / Math.max(Math.abs(s.v), 1), yaw = Math.max(-cap, Math.min(cap, s.v / (p.len * .6) * Math.tan(s.steer)));
     s.h += yaw * dt; s.x += Math.sin(s.h) * s.v * dt; s.z = Math.max(0, s.z + Math.cos(s.h) * s.v * dt); if (s.z > END) { s.z = END; s.v = 0; }
     mesh.position.set(s.x, 0, s.z); mesh.rotation.y = s.h;
+    s.air = air;
     const accel = dt ? (s.v - old) / dt : 0;
     pv += ((-accel * .007 - pitch) * 45 - pv * 7) * dt; pitch += pv * dt;
     rv += ((yaw * s.v * .012 - roll) * 30 - rv * 5) * dt; roll += rv * dt;
