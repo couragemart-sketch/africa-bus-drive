@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { roadX } from './route.js';
+import { roadX, END } from './route.js';
 const L = 3.5, W = 1.95;
 export function createBus(scene) {
   const mesh = new T.Group(), sprung = new T.Group(), body = new T.Group(), cab = new T.Group();
@@ -78,7 +78,7 @@ export function createBus(scene) {
     const lock = .6 / (1 + Math.abs(s.v) * .09);
     s.steer += (((k.left ? 1 : 0) - (k.right ? 1 : 0)) * lock - s.steer) * Math.min(1, dt * 2.5);
     const cap = 4 * grip / Math.max(Math.abs(s.v), 1), yaw = Math.max(-cap, Math.min(cap, s.v / L * Math.tan(s.steer)));
-    s.h += yaw * dt; s.x += Math.sin(s.h) * s.v * dt; s.z = Math.max(0, s.z + Math.cos(s.h) * s.v * dt);
+    s.h += yaw * dt; s.x += Math.sin(s.h) * s.v * dt; s.z = Math.max(0, s.z + Math.cos(s.h) * s.v * dt); if (s.z > END) { s.z = END; s.v = 0; }
     mesh.position.set(s.x, 0, s.z); mesh.rotation.y = s.h;
     const accel = dt ? (s.v - old) / dt : 0;
     pv += ((-accel * .007 - pitch) * 45 - pv * 7) * dt; pitch += pv * dt;
