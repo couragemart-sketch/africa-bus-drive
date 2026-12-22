@@ -1,9 +1,14 @@
-export function createInput() {
+export function createInput(onTap, onFirst) {
   const keys = {};
-  document.querySelectorAll('[data-k]').forEach(b => {
-    b.onpointerdown = e => { b.setPointerCapture(e.pointerId); keys[b.dataset.k] = true; };
-    b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { keys[b.dataset.k] = false; };
+  addEventListener('pointerdown', onFirst, { capture: true });
+  document.querySelectorAll('button').forEach(b => {
+    const k = b.dataset.k;
     b.oncontextmenu = e => e.preventDefault();
+    b.onpointerdown = e => {
+      b.setPointerCapture(e.pointerId);
+      if (k) keys[k] = true; else onTap(b.dataset.t);
+    };
+    b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { if (k) keys[k] = false; };
   });
   return keys;
 }

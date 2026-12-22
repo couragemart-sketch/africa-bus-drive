@@ -1,10 +1,15 @@
-export function updateCamera(cam, s, cockpit) {
-  const fx = Math.sin(s.h), fz = Math.cos(s.h);
-  if (cockpit) {
-    cam.position.set(s.x - fz * .65 + fx * 3.9, 2.75, s.z + fx * .65 + fz * 3.9);
-    cam.lookAt(cam.position.x + fx * 20, 2.2, cam.position.z + fz * 20);
+import * as T from 'three';
+const eye = new T.Vector3(), look = new T.Vector3();
+export function updateCamera(cam, bus, mode) {
+  const s = bus.state;
+  if (mode === 0) {
+    const fx = Math.sin(s.h), fz = Math.cos(s.h);
+    eye.set(s.x - fx * 10, 4.2, s.z - fz * 10); look.set(s.x + fx * 5, 1.4, s.z + fz * 5);
   } else {
-    cam.position.set(s.x - fx * 17, 6.5, s.z - fz * 17);
-    cam.lookAt(s.x + fx * 6, 2, s.z + fz * 6);
+    bus.mesh.updateMatrixWorld(true);
+    if (mode === 1) { eye.set(-.5, 1.85, .9); look.set(-.5, 1.65, 10); }
+    else { eye.set(.1, 2.1, -.9); look.set(-.1, 1.5, 5); }
+    bus.sprung.localToWorld(eye); bus.sprung.localToWorld(look);
   }
+  cam.position.copy(eye); cam.lookAt(look);
 }
