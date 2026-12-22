@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { stops, roadX, roadY, END, leg, setLeg } from './route.js';
+import { stops, roadX, roadY, END, leg, setLeg, zoneAt } from './route.js';
 import { createWorld } from './world.js';
 import { createBus } from './bus.js';
 import { createTraffic } from './traffic.js';
@@ -10,7 +10,7 @@ const ren = new T.WebGLRenderer({ antialias: true }); ren.setPixelRatio(Math.min
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(65, 1, .1, 900);
 const resize = () => { ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
-const KEY = 'abd-save-v1', fresh = () => ({ z: 10, pax: 0, cash: 0, hits: 0, leg: 0, fuel: 100, cond: 100, waiting: null });
+const KEY = 'abd-save-v1', fresh = () => ({ z: 10, pax: 0, cash: 0, hits: 0, leg: 0, fuel: 100, cond: 100, waiting: null, legs: 0, rating: 100, mark: 0, paint: 0 });
 let save = fresh(); try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 setLeg(save.leg);
 if (save.waiting?.length !== stops.length) save.waiting = stops.map(p => p.waiting);
@@ -20,11 +20,13 @@ const store = () => { save.z = s.z; localStorage.setItem(KEY, JSON.stringify(sav
 bus.reset(save.z);
 const panel = document.createElement('div'), map = document.createElement('canvas');
 panel.style.cssText = 'position:fixed;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b2a1df2;padding:14px;border-radius:12px;text-align:center;display:none';
-panel.innerHTML = '<div id="tmsg" style="margin-bottom:10px"></div><button data-t="fuel"></button> <button data-t="fix"></button> <button data-t="turn"></button>';
+panel.innerHTML = '<div id="tmsg" style="margin-bottom:10px"></div><button data-t="fuel"></button> <button data-t="fix"></button> <button data-t="paint"></button> <button data-t="turn"></button>';
 map.width = 130; map.height = 100;
-map.style.cssText = 'position:fixed;z-index:1;pointer-events:none;background:#000a;border-radius:8px;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 56px)';
+map.style.cssText = 'position:fixed;left:auto;bottom:auto;width:130px;height:100px;z-index:1;pointer-events:none;background:#000a;border-radius:8px;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 80px)';
 document.body.append(panel, map);
-const price = { fuel: () => Math.ceil((100 - save.fuel) * .2), fix: () => Math.ceil((100 - save.cond) * .4) };
+const price = { fuel: () => Math.ceil((100 - save.fuel) * 1.2), fix: () => Math.ceil((100 - save.cond) * 1.5) };
+const PAINT = [['Green', 0x14513a, 0], ['Blue', 0x1d4f91, 1], ['Red', 0x9c2b22, 3]];
+bus.setLivery(PAINT[save.paint][1]);
 
 let mode = 0, timer = 0, auto = 0, open = -1, last = performance.now(), A;
 function unlock() {
@@ -47,11 +49,12 @@ function unlock() {
   const horn = gain(0), h = filter('lowpass', 1800, horn); osc('sawtooth', h).frequency.value = 349; osc('sawtooth', h).frequency.value = 440;
   A = { ctx, cabin, gain, filter, noise, engine, tone, voices, lfo, rumble, turbo, whistle, tyres, rain, horn, files: {}, loop };
   // Optional offline recordings: assets/audio/engine|horn|brake|door .ogg or .mp3
-  for (const name of ['engine', 'horn', 'brake', 'door']) (async () => {
+  for (const name of ['engine', 'horn', 'brake', 'door', 'rain']) (async () => {
     for (const ext of ['ogg', 'mp3']) try {
       const r = await fetch(`assets/audio/${name}.${ext}`); if (!r.ok) continue;
       A.files[name] = await ctx.decodeAudioData(await r.arrayBuffer());
       if (name === 'engine') { A.sample = gain(.4); A.player = loop(A.sample, A.files.engine); voices.forEach(v => v.o.disconnect()); }
+      if (name === 'rain') loop(A.rain, A.files.rain);
       return;
     } catch {}
   })();
@@ -98,11 +101,14 @@ function tap(t) {
   if (t === 'fuel' || t === 'fix') {
     const cost = price[t](), paid = Math.min(cost, save.cash), key = t === 'fuel' ? 'fuel' : 'cond';
     if (cost) { save[key] += (100 - save[key]) * paid / cost; save.cash -= paid; }
+    if (key === 'fuel' && save.cash === 0 && save.fuel < 20) save.fuel = 20; // emergency ration
   }
   if (t === 'turn') {
+    save.legs++; save.rating = Math.round(save.rating * .7 + Math.max(0, 100 - 20 * (save.hits - save.mark)) * .3); save.mark = save.hits;
     save.leg = leg ? 0 : 1; setLeg(save.leg); world.clear();
     save.waiting = stops.map(p => p.waiting); bus.reset(10); chime(); store();
   }
+  if (t === 'paint') { const open = PAINT.filter(p => save.legs >= p[2] * 2); save.paint = (save.paint + 1) % open.length; bus.setLivery(PAINT[save.paint][1]); store(); }
   if (t === 'left') s.signal = s.signal === 1 ? 0 : 1;
   if (t === 'right') s.signal = s.signal === -1 ? 0 : -1;
   if (t === 'hazard') s.hazard = !s.hazard;
@@ -130,10 +136,11 @@ function loop(now) {
   bus.update(dt, { ...input, gas }, env.grip(), save.pax);
   save.fuel = Math.max(0, save.fuel - Math.abs(s.z - before) / 120);
   const y = roadY(s.z);
+  if (Math.abs(s.v) > 1) s.v -= (roadY(s.z + 2) - roadY(s.z - 2)) / 4 * 4 * dt; // gravity on climbs
   bus.mesh.position.y = y; bus.mesh.rotation.x = -(roadY(s.z + 2) - roadY(s.z - 2)) / 4;
   world(s.z);
   if (traffic(dt, s)) { s.v = 0; save.hits++; save.cond = Math.max(0, save.cond - 5); burst(.5, 'lowpass', 500, .8); }
-  env.update(dt, s.z, s.x, y);
+  env.update(dt, s.z, s.x, y, zoneAt(s.z));
   updateCamera(cam, bus, mode); if (mode === 0) cam.position.y += y;
   const lastStop = stops.length - 1, terminus = s.z > END - 40, stopped = Math.abs(s.v) < .5;
   const i = terminus ? lastStop : stops.findIndex(p => Math.abs(p.z - s.z) < 18);
@@ -153,8 +160,9 @@ function loop(now) {
   const done = terminus && stopped && !save.pax;
   panel.style.display = done ? 'block' : 'none';
   if (done) {
-    $('#tmsg').textContent = `${stops[lastStop].name} terminus. Cash $${save.cash}. Fuel ${Math.round(save.fuel)}%, condition ${Math.round(save.cond)}%.`;
-    $('[data-t=fuel]').textContent = `Refuel $${price.fuel()}`; $('[data-t=fix]').textContent = `Repair $${price.fix()}`;
+    $('#tmsg').textContent = `${stops[lastStop].name} terminus. Cash $${save.cash}. Fuel ${Math.round(save.fuel)}%, condition ${Math.round(save.cond)}%. Round trips ${Math.floor(save.legs / 2)}, safety ${save.rating}%.`;
+    $('[data-t=paint]').textContent = `Paint: ${PAINT[save.paint][0]}`;
+    $('[data-t=fuel]').textContent = price.fuel() ? `Refuel $${price.fuel()}` : 'Tank full'; $('[data-t=fix]').textContent = price.fix() ? `Repair $${price.fix()}` : 'No damage';
     $('[data-t=turn]').textContent = `Turn around for ${stops[0].name}`;
   }
   sound(gas, input.horn); minimap();

@@ -17,7 +17,9 @@ export function createEnvironment(scene) {
     toggleNight() { night = !night; scene.background.set(night ? 0x0a1020 : 0x8fc4ee); scene.fog.color.set(night ? 0x0a1020 : 0xb4d2e8); far.color.set(night ? 0x111a2a : 0x7391a8); hemi.intensity = night ? .4 : 1.6; sun.intensity = night ? .2 : 1.6; },
     toggleRain() { drops.visible = !drops.visible; },
     grip: () => (drops.visible ? .65 : 1),
-    update(dt, z, x, y) {
+    update(dt, z, x, y, zone) {
+      const mist = zone === 'pass' || zone === 'mutare';
+      scene.fog.near += ((mist ? 45 : 110) - scene.fog.near) * dt; scene.fog.far += ((mist ? 260 : 420) - scene.fog.far) * dt;
       hills.position.set(x, y, z);
       if (!drops.visible) return;
       drops.position.set(x, y, z);

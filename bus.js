@@ -43,10 +43,9 @@ export function createBus(scene) {
   box(cab, W, .25, .5, black, 0, 1.2, 2.15); box(cab, W, .05, 4.4, black, 0, .7, -.4);
   box(cab, W, .06, 4, white, 0, 2.38, -.7);
   for (const s of [-1, 1]) {
-    box(cab, .05, 1.05, .05, black, s * .95, 1.78, 2.08, -.78);
-    for (const z of [-2.4, -.9, .4]) box(cab, .05, 1.1, .08, white, s * .96, 1.8, z);
+    for (const z of [-2.4, -.9]) box(cab, .05, 1.1, .08, white, s * .96, 1.8, z);
     box(cab, .05, .6, 4.4, white, s * .96, 1.02, -.4);
-    box(cab, .18, .28, .06, black, s * 1.1, 1.6, 2.2); box(cab, .14, .22, .01, chrome, s * 1.1, 1.6, 2.165);
+    const mz = s < 0 ? 1.7 : 2.5; box(cab, .15, .22, .05, black, s * 1.28, 1.55, mz); box(cab, .12, .18, .01, chrome, s * 1.28, 1.55, mz - .03);
   }
   for (const z of [.55, -.55, -1.45, -2.25]) for (const x of [-.55, .5]) { box(cab, .65, .12, .5, green, x, .95, z); box(cab, .65, .65, .12, green, x, 1.28, z - .25); }
   const wheel = new T.Group(); wheel.position.set(-.5, 1.3, 1.75); wheel.rotation.x = .4; cab.add(wheel);
@@ -65,6 +64,7 @@ export function createBus(scene) {
   api.setGear = g => { if (Math.abs(s.v) < .5) s.gear = g; };
   api.view = mode => { body.visible = mode === 0; cab.visible = mode !== 0; wheels.forEach(w => { w.pivot.visible = mode === 0; }); };
   api.view(0);
+  api.setLivery = c => green.color.setHex(c);
   api.update = (dt, k, grip, pax) => {
     const mass = 2300 + 75 * pax, old = s.v, dir = s.gear === 'D' ? 1 : s.gear === 'R' ? -1 : 0;
     const before = air; air += ((k.brake ? 1 : 0) - air) * Math.min(1, dt * (k.brake ? 2.8 : 7));

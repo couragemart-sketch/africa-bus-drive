@@ -1,9 +1,14 @@
 import * as T from 'three';
-import { stops, roadX, roadY, END } from './route.js';
+import { stops, roadX, roadY, END, leg, zoneAt } from './route.js';
 const SIZE = 300;
 const mat = c => new T.MeshLambertMaterial({ color: c, flatShading: true });
 const M = { trunk: mat(0x5a3d24), leaf: mat(0x4f6b2a), leaf2: mat(0x73802f), rock: mat(0x8d8175), grass: mat(0xb9a352), pole: mat(0x4a3b2c), white: mat(0xe8e8e0), roof: mat(0x0f6b45), skin: mat(0x6b4329), shirt: mat(0xb8402f), ground: mat(0x9a9250) };
-const G = { trunk: new T.CylinderGeometry(.18, .35, 4, 5), leaf: new T.SphereGeometry(2.6, 7, 5), rock: new T.DodecahedronGeometry(2.4), grass: new T.ConeGeometry(.35, .8, 4), pole: new T.CylinderGeometry(.12, .16, 8, 5), box: new T.BoxGeometry(1, 1, 1), head: new T.SphereGeometry(.22, 7, 6) };
+const G = { trunk: new T.CylinderGeometry(.18, .35, 4, 5), leaf: new T.SphereGeometry(2.6, 7, 5), rock: new T.DodecahedronGeometry(2.4), grass: new T.ConeGeometry(.16, .55, 4), pole: new T.CylinderGeometry(.12, .16, 8, 5), box: new T.BoxGeometry(1, 1, 1), head: new T.SphereGeometry(.22, 7, 6) };
+const wall = c => { const k = document.createElement('canvas'); k.width = k.height = 64; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 64, 64); g.fillStyle = '#29424f'; for (let y = 6; y < 60; y += 14) for (let x = 5; x < 60; x += 15) g.fillRect(x, y, 9, 8); const t = new T.CanvasTexture(k); t.colorSpace = T.SRGBColorSpace; return new T.MeshLambertMaterial({ map: t }); };
+const WALLS = ['#d9cfbc', '#b9c4cc', '#c98f6b', '#e8e4da'].map(wall);
+const RIDGE = mat(0x3f5f32), EARTH = mat(0x9c5a36), TAR = mat(0x505254);
+// floors min/max, buildings per chunk
+const TOWN = { harare: [7, 22, 26], ruwa: [3, 5, 14], marondera: [4, 10, 18], rusape: [3, 6, 14], mutare: [4, 11, 16] };
 function texture(base, draw) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d'); g.fillStyle = base; g.fillRect(0, 0, 256, 256);
@@ -42,19 +47,44 @@ function build(i) {
   let seed = i * 97 + 13;
   const rnd = (a, b) => a + (seed = (seed * 16807) % 2147483647) / 2147483647 * (b - a);
   const put = (geo, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
-    o.position.set(x, y + roadY(z), z); o.scale.set(sx, sy, sz); o.rotation.set(0, (x + z) % 3, 0); o.updateMatrix();
+    o.position.set(x, y + roadY(z), z); o.scale.set(sx, sy, sz); o.rotation.set(0, geo === G.box ? 0 : (x + z) % 3, 0); o.updateMatrix();
     const key = geo.uuid + material.uuid;
     if (!lists.has(key)) lists.set(key, [geo, material, []]);
     lists.get(key)[2].push(o.matrix.clone());
   };
   group.add(ribbon(start, 500, -.12, M.ground), ribbon(start, 19, 0, gravel), ribbon(start, 14, .04, asphalt));
   const side = () => (rnd(0, 1) < .5 ? -1 : 1);
-  for (let n = 0; n < 34; n++) {
-    const z = start + rnd(0, SIZE), x = roadX(z) + side() * rnd(15, 75), k = rnd(.7, 1.25), leaf = n % 3 ? M.leaf : M.leaf2;
+  const zone = zoneAt(start + SIZE / 2), town = TOWN[zone];
+  for (let n = 0; n < (town?.[2] || 0); n++) {
+    const z = start + rnd(0, SIZE), sd = n % 2 ? 1 : -1, h = rnd(town[0], town[1]), d = rnd(6, 13), bx = roadX(z) + sd * (sd > 0 && (zone === 'harare' || zone === 'mutare') ? rnd(36, 60) : rnd(19, 38));
+    put(G.box, WALLS[n % 4], bx, h / 2, z, 8, h, d); put(G.box, M.pole, bx, h + .2, z, 8.4, .4, d + .4);
+    if (zone !== 'harare') put(G.box, n % 3 ? M.shirt : M.roof, bx - sd * 4.8, 2.6, z, 1.8, .15, d);
+  }
+  if (town) for (let z = start; z < start + SIZE; z += 40) for (const sd of [-1, 1]) { put(G.pole, M.pole, roadX(z) + sd * 10, 3, z, .7, .75, .7); put(G.box, M.white, roadX(z) + sd * 9.2, 6, z, 1.6, .15, .4); }
+  if (zone === 'ruwa' || zone === 'rusape') for (let z = start + 20; z < start + SIZE; z += 28) { const x = roadX(z) - 12; put(G.box, M.trunk, x, .5, z, 1.4, 1, 2.6); put(G.box, z % 56 < 28 ? M.shirt : M.white, x, 2.3, z, 2.4, .12, 3.2); put(G.head, M.skin, x - 1, 1.5, z); put(G.box, M.roof, x - 1, .8, z, .4, 1.1, .3); }
+  if (zone === 'marondera') { const z = start + 150, x = roadX(z) - 15; put(G.box, M.shirt, x, 4.2, z, 9, .5, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2, z + d, .35, 4, .35); put(G.box, M.roof, x, .8, z + d / 2, .8, 1.6, .5); } }
+  if (zone === 'pass') for (let n = 0; n < 30; n++) { const z = start + n * 10, sd = n % 2 ? 1 : -1, h = rnd(7, 16); put(G.rock, n % 7 ? RIDGE : M.rock, roadX(z) + sd * rnd(42, 70), h * .5, z, rnd(5, 9), h / 3, rnd(5, 9)); }
+  for (const s of [stops[0], stops[stops.length - 1]]) for (let k = -4; k <= 4; k++) {
+    const z = s.z + k * 7;
+    if (z < start || z >= start + SIZE) continue;
+    const x = roadX(z);
+    put(G.box, TAR, x + 20, .02, z, 20, .12, 7); put(G.box, M.white, x + 20, .1, z + 3.4, 11, .06, .18);
+    if (k % 2 === 0) { put(G.box, M.roof, x + 28, 3.2, z, 4, .2, 6); put(G.box, M.white, x + 29.8, 1.6, z, .2, 3.2, .2); put(G.head, M.skin, x + 27.5, 1.6, z); put(G.box, M.shirt, x + 27.5, .8, z, .4, 1.1, .3); }
+    if (k % 3) { put(G.box, k % 2 ? M.white : M.shirt, x + 21, 1.2, z, 4.6, 1.8, 1.9); put(G.box, TAR, x + 21, 1.7, z, 4, .6, 1.95); }
+  }
+  if (!leg && start <= 5100 && start + SIZE > 5100) {
+    const k = document.createElement('canvas'); k.width = 512; k.height = 256; const g = k.getContext('2d');
+    g.beginPath(); g.ellipse(256, 128, 244, 116, 0, 0, 7); g.fillStyle = '#9c4a2a'; g.fill(); g.lineWidth = 22; g.strokeStyle = '#3e7a2a'; g.stroke();
+    g.fillStyle = '#7fc142'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.fillText('WELCOME TO', 256, 110); g.fillText('MUTARE', 256, 185);
+    const m = new T.Mesh(new T.PlaneGeometry(16, 8), new T.MeshBasicMaterial({ map: new T.CanvasTexture(k), transparent: true }));
+    m.position.set(roadX(5100) + 20, roadY(5100) + 4.5, 5100); m.rotation.y = Math.PI; group.add(m);
+  }
+  for (let n = 0; n < (town ? 5 : zone === 'kopje' ? 34 : 70); n++) {
+    const z = start + rnd(0, SIZE), x = roadX(z) + side() * (town ? rnd(55, 90) : rnd(15, 55)), k = rnd(.7, 1.25), leaf = n % 3 ? M.leaf : M.leaf2;
     put(G.trunk, M.trunk, x, 2 * k, z, k, k, k);
     for (const [dx, dy, s] of [[0, 4.4, 1], [-1.7, 3.8, .65], [1.6, 4, .7]]) put(G.leaf, leaf, x + dx * k, dy * k, z + dx * .4, s * k, s * k * .34, s * k);
   }
-  for (let n = 0; n < 4; n++) {
+  for (let n = 0; n < (zone === 'kopje' ? 7 : town ? 0 : 2); n++) {
     const z = start + rnd(0, SIZE), x = roadX(z) + side() * rnd(30, 90);
     for (const [dx, dy, s] of [[0, 1, 1.8], [3.6, .6, 1.2], [-3.3, .5, 1.1], [.6, 4.2, 1.1], [-.2, 6.3, .7], [2.5, 3, .8]]) put(G.rock, M.rock, x + dx, dy, z + dx * .5, s, s * .75, s);
   }

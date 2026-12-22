@@ -4,12 +4,16 @@ const towns = [['Harare', 20, 14], ['Ruwa', 600, 4], ['Marondera', 1500, 4], ['R
 const wait = [14, 4, 4, 3, 0];
 const bend = z => 30 * Math.sin(z / 220) + 12 * Math.sin(z / 90);
 const hill = z => 3 * (1 - Math.cos(z / 140)) + 1.2 * (1 - Math.cos(z / 55));
+const pass = u => (u > 4300 && u < 5200 ? Math.sin(Math.PI * (u - 4300) / 900) ** 2 : 0);
+export const zoneAt = z => { const u = leg ? END - z : z; return u < 450 ? 'harare' : u > 500 && u < 800 ? 'ruwa' : u > 1300 && u < 1750 ? 'marondera' : u > 3200 && u < 3600 ? 'rusape' : u > 5150 ? 'mutare' : u > 4300 ? 'pass' : u > 1750 ? 'kopje' : 'wood'; };
 export let leg = 0, stops = [];
 export function setLeg(n) {
   leg = n;
   const order = n ? [...towns].reverse() : towns;
   stops = order.map((t, i) => ({ name: t[0], z: n ? END - t[1] : t[1], waiting: wait[i] }));
 }
-export const roadX = z => (leg ? -bend(END - z) : bend(z));
-export const roadY = z => hill(leg ? END - z : z);
+const curve = u => bend(u) + 16 * Math.sin(u / 70) * pass(u);
+export const roadX = z => (leg ? -curve(END - z) : curve(z));
+const height = u => hill(u) + 22 * pass(u);
+export const roadY = z => height(leg ? END - z : z);
 setLeg(0);
