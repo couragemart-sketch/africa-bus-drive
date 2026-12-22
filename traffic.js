@@ -1,21 +1,42 @@
 import * as T from 'three';
-import { roadX } from './route.js';
+import { roadX, roadY } from './route.js';
+const glass = new T.MeshPhongMaterial({ color: 0x1b3440 }), black = new T.MeshPhongMaterial({ color: 0x111111 });
+const cube = new T.BoxGeometry(1, 1, 1), tyre = new T.CylinderGeometry(.4, .4, .3, 10); tyre.rotateZ(Math.PI / 2);
+// [length, parts as width, height, depth, y, z, isGlass]
+const KINDS = {
+  kombi: [5, [[1.9, 1.3, 5, 1.15, 0], [1.85, .6, 4.2, 2.1, -.3, 1], [1.9, .15, 4.3, 2.45, -.3]]],
+  sedan: [4.3, [[1.85, .7, 4.3, .8, 0], [1.7, .55, 2.2, 1.4, -.2, 1], [1.72, .1, 1.7, 1.72, -.3]]],
+  truck: [9, [[2.4, 2, 2.2, 1.8, 3.3], [2.42, .7, .1, 2.3, 4.4, 1], [2.5, 2.4, 6.4, 2.3, -1.2]]]
+};
 export function createTraffic(scene) {
-  const geo = new T.BoxGeometry(2, 1.4, 4.2);
   const cars = Array.from({ length: 9 }, (_, i) => {
-    const mesh = new T.Mesh(geo, new T.MeshPhongMaterial({ color: [0xd35400, 0x2c3e50, 0xecf0f1, 0xc0392b][i % 4] }));
-    scene.add(mesh); return { mesh, dir: i < 3 ? 1 : -1, z: 150 + i * 220, v: i < 3 ? 12 : 19 };
+    const kind = ['kombi', 'sedan', 'truck'][i % 3], [len, parts] = KINDS[kind], mesh = new T.Group();
+    const paint = new T.MeshPhongMaterial({ color: [0xd35400, 0x2c3e50, 0xecf0f1, 0xc0392b, 0x2471a3][i % 5] });
+    for (const [w, h, d, y, z, g] of parts) { const m = new T.Mesh(cube, g ? glass : paint); m.scale.set(w, h, d); m.position.set(0, y, z); mesh.add(m); }
+    for (const x of [-.9, .9]) for (const z of [-len * .32, len * .32]) { const m = new T.Mesh(tyre, black); m.position.set(x, .4, z); mesh.add(m); }
+    scene.add(mesh);
+    const dir = i < 4 ? 1 : -1;
+    return { mesh, len, dir, z: 140 + i * 170, cruise: kind === 'truck' ? 11 : dir > 0 ? 17 : 20, off: 3.5 * dir };
   });
   return function update(dt, bus) {
     let hit = false;
     for (const c of cars) {
-      const gap = bus.z - c.z, queued = c.dir > 0 && gap > 0 && gap < 15 && Math.abs(roadX(c.z) + 3.5 - bus.x) < 2.3;
-      if (!queued) c.z += c.v * c.dir * dt;
-      if (c.z < bus.z - 150) c.z = bus.z + 300 + Math.random() * 350;
-      if (c.z > bus.z + 800) c.z = bus.z - 120;
-      const x = roadX(c.z) + 3.5 * c.dir;
-      c.mesh.position.set(x, .9, c.z); c.mesh.rotation.y = Math.atan((roadX(c.z + 2) - roadX(c.z - 2)) / 4);
-      if (Math.abs(c.z - bus.z) < 7.5 && Math.abs(x - bus.x) < 2.3) { hit = true; c.z = bus.z + (c.z > bus.z ? 40 : -40); }
+      let v = c.cruise, target = 3.5 * c.dir;
+      if (c.dir > 0) {
+        const gap = bus.z - c.z, slow = Math.abs(bus.v) < c.cruise - 3 && bus.x > roadX(bus.z);
+        const clear = !cars.some(o => o.dir < 0 && o.z - c.z > -10 && o.z - c.z < 140);
+        if (slow && gap > -12 && gap < 35 && (clear || c.off < 0)) target = -3.5;
+        else if (gap > 0 && gap < 16 && Math.abs(roadX(c.z) + c.off - bus.x) < 2.3) v = Math.max(0, Math.min(v, bus.v));
+      }
+      for (const o of cars) if (o !== c && o.dir === c.dir) { const d = (o.z - c.z) * c.dir; if (d > 0 && d < (o.len + c.len) / 2 + 6) v = Math.min(v, o.cruise * .8); }
+      c.off += Math.max(-3 * dt, Math.min(3 * dt, target - c.off));
+      c.z += v * c.dir * dt;
+      if (c.z < bus.z - 160) c.z = bus.z + 320 + Math.random() * 350;
+      if (c.z > bus.z + 800) c.z = bus.z - 130;
+      const x = roadX(c.z) + c.off, slope = (roadY(c.z + 2) - roadY(c.z - 2)) / 4;
+      c.mesh.position.set(x, roadY(c.z), c.z);
+      c.mesh.rotation.set(-slope * c.dir, Math.atan((roadX(c.z + 2) - roadX(c.z - 2)) / 4) + (c.dir < 0 ? Math.PI : 0), 0, 'YXZ');
+      if (Math.abs(c.z - bus.z) < (c.len + 5.4) / 2 && Math.abs(x - bus.x) < 2.1) { hit = true; c.z = bus.z + (c.z > bus.z ? 45 : -45); }
     }
     return hit;
   };
