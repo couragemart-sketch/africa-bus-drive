@@ -32,7 +32,7 @@ bus.setModel(model()); bus.reset(save.z);
 document.querySelector('#tr .row').insertAdjacentHTML('afterbegin', '<button data-t="garage">Garage</button><button data-t="mirror">Mirrors: side</button>');
 const garage = document.createElement('div');
 garage.style.cssText = 'position:fixed;z-index:5;inset:6% 12%;overflow:auto;background:#0b2a1df7;padding:12px;border-radius:12px;display:none';
-document.body.append(garage);
+document.body.append(garage); document.querySelector('#tl').style.maxWidth = '41%';
 function showGarage() {
   garage.innerHTML = `<b>Garage. Cash $${save.cash.toLocaleString()}</b> <button data-a="close">Close</button>` + FLEET.map(f => {
     const own = save.owned.includes(f.id);

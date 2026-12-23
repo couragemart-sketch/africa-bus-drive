@@ -40,8 +40,8 @@ export function createBus(scene) {
     wheels.push({ pivot, spin, front: z > 0 });
   }
   // Cab: right-hand drive (driver at -x). Nothing sits between the eye and the windshield.
-  const roll = (r, len, x, y, z, m) => { const o = new T.Mesh(new T.CylinderGeometry(r, r, len, 20), m); o.rotation.z = Math.PI / 2; o.position.set(x, y, z); cab.add(o); };
-  roll(.17, W, 0, 1.12, 2.15, M(0x2b3035)); roll(.2, .62, -.5, 1.2, 2.05, black); box(cab, W, .03, .04, chrome, 0, 1.2, 1.98); box(cab, W, .05, 4.4, black, 0, .7, -.4);
+  const drum = (r, len, x, y, z, m) => { const o = new T.Mesh(new T.CylinderGeometry(r, r, len, 20), m); o.rotation.z = Math.PI / 2; o.position.set(x, y, z); cab.add(o); };
+  drum(.17, W, 0, 1.12, 2.15, M(0x2b3035)); drum(.2, .62, -.5, 1.2, 2.05, black); box(cab, W, .03, .04, chrome, 0, 1.2, 1.98); box(cab, W, .05, 4.4, black, 0, .7, -.4);
   box(cab, W, .06, 4, white, 0, 2.38, -.7);
   for (const s of [-1, 1]) {
     for (const z of [-2.4, -.9]) box(cab, .05, 1.1, .08, white, s * .96, 1.8, z);
