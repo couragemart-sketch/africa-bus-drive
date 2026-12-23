@@ -3,15 +3,16 @@ import { stops, roadX, roadY, END, leg, zoneAt } from './route.js';
 const SIZE = 300;
 const mat = c => new T.MeshLambertMaterial({ color: c, flatShading: true });
 const M = { trunk: mat(0x5a3d24), leaf: mat(0x4f6b2a), leaf2: mat(0x73802f), rock: mat(0x8d8175), grass: mat(0xb9a352), pole: mat(0x4a3b2c), white: mat(0xe8e8e0), roof: mat(0x0f6b45), skin: mat(0x6b4329), shirt: mat(0xb8402f), ground: mat(0x9a9250) };
-const G = { trunk: new T.CylinderGeometry(.18, .35, 4, 5), leaf: new T.SphereGeometry(2.6, 7, 5), rock: new T.DodecahedronGeometry(2.4), grass: new T.ConeGeometry(.16, .55, 4), pole: new T.CylinderGeometry(.12, .16, 8, 5), box: new T.BoxGeometry(1, 1, 1), head: new T.SphereGeometry(.22, 7, 6) };
+const G = { trunk: new T.CylinderGeometry(.18, .35, 4, 5), leaf: new T.SphereGeometry(2.6, 7, 5), rock: new T.DodecahedronGeometry(2.4), grass: new T.ConeGeometry(.07, .5, 3), pole: new T.CylinderGeometry(.12, .16, 8, 5), box: new T.BoxGeometry(1, 1, 1), head: new T.SphereGeometry(.22, 7, 6) };
 const wall = c => { const k = document.createElement('canvas'); k.width = k.height = 64; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 64, 64); g.fillStyle = '#29424f'; for (let y = 6; y < 60; y += 14) for (let x = 5; x < 60; x += 15) g.fillRect(x, y, 9, 8); const t = new T.CanvasTexture(k); t.colorSpace = T.SRGBColorSpace; return new T.MeshLambertMaterial({ map: t }); };
 const WALLS = ['#d9cfbc', '#b9c4cc', '#c98f6b', '#e8e4da'].map(wall);
 G.roof = new T.ConeGeometry(.71, 1, 4).rotateY(Math.PI / 4);
 const TIN = [mat(0x9a3b2a), mat(0x8e979c), mat(0x39604a)], GUM = mat(0x5f7d5a), BARK = mat(0xc9bfae);
 const GLYPH = { W: '101101101111101', E: '111100111100111', L: '100100100100111', C: '111100100100111', O: '111101101101111', M: '101111111101101', T: '111010010010010', U: '101101101101111', A: '010101111101101', R: '110101110101101' };
+G.field = new T.CylinderGeometry(1, 1, .06, 20);
 const RIDGE = mat(0x3f5f32), EARTH = mat(0x9c5a36), TAR = mat(0x505254);
 // floors min/max, buildings per chunk
-const TOWN = { harare: [7, 22, 26], ruwa: [3, 5, 14], marondera: [4, 10, 18], rusape: [3, 6, 14], mutare: [4, 11, 16], headlands: [3, 4, 6], nyazura: [3, 4, 8] };
+const TOWN = { harare: [7, 22, 26], ruwa: [3, 5, 14], marondera: [4, 10, 18], rusape: [3, 6, 14], mutare: [4, 11, 16], headlands: [3, 4, 6], macheke: [3, 4, 6], nyazura: [3, 4, 8] };
 function texture(base, draw) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d'); g.fillStyle = base; g.fillRect(0, 0, 256, 256);
@@ -68,7 +69,7 @@ function build(i) {
   if (zone === 'ruwa' || zone === 'rusape') for (let z = start + 20; z < start + SIZE; z += 28) { const x = roadX(z) - 12; put(G.box, M.trunk, x, .5, z, 1.4, 1, 2.6); put(G.box, z % 56 < 28 ? M.shirt : M.white, x, 2.3, z, 2.4, .12, 3.2); put(G.head, M.skin, x - 1, 1.5, z); put(G.box, M.roof, x - 1, .8, z, .4, 1.1, .3); }
   if (zone === 'marondera') { const z = start + 150, x = roadX(z) - 15; put(G.box, M.shirt, x, 4.2, z, 9, .5, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2, z + d, .35, 4, .35); put(G.box, M.roof, x, .8, z + d / 2, .8, 1.6, .5); } }
   const house = (x, z, n, sx = 5, sz = 4) => { put(G.box, WALLS[n % 4], x, 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, 3.5, z, sx + 1, 1.5, sz + 1); };
-  if (['ruwa', 'marondera', 'headlands', 'rusape', 'nyazura'].includes(zone)) {
+  if (['ruwa', 'marondera', 'macheke', 'headlands', 'rusape', 'nyazura'].includes(zone)) {
     for (let n = 0; n < 24; n++) house(roadX(start + 12 + (n >> 1) % 12 * 11) + (n % 2 ? 1 : -1) * (52 + n % 3 * 9), start + 12 + (n >> 1) % 12 * 22, n);
     if (i % 2 === 0) {
       const z = start + 120, x = roadX(z) - 30;
@@ -88,6 +89,10 @@ function build(i) {
     })));
     for (let up = 0; up < 12; up++) put(G.box, EARTH, roadX(5110) + 34, 1.5 + up * .95, 5111.2 + up * .45, 40, 1, .5);
   }
+  const mid = start + 150, u = leg ? END - mid : mid;
+  if (u > 1750 && u < 4300 && !town) for (let n = 0; n < 4; n++) put(G.field, n % 2 ? M.leaf : M.ground, roadX(start + n * 70 + 40) + (n % 2 ? 1 : -1) * 85, .05, start + n * 70 + 40, 26, 1, 26);
+  if (u >= 1800 && u < 2100) { const z = mid, x = roadX(z) - 20; house(x, z, 1, 8, 16); put(G.box, M.shirt, x + 7, 4, z, 6, .4, 12); for (const d of [-4, 4]) put(G.box, M.white, x + 9, 2, z + d, .3, 4, .3); const q = sign('HALFWAY HOUSE'); q.position.set(roadX(z - 18) + 12, roadY(z - 18) + 3, z - 18); group.add(q); }
+  if (u > 4800 && u < 5200) for (let n = 0; n < 40; n++) house(roadX(start + n * 7.5) + (n % 2 ? 1 : -1) * (48 + (n * 37) % 80), start + n * 7.5, n, 4, 4);
   if (zone === 'pass') for (let n = 0; n < 30; n++) { const z = start + n * 10, sd = n % 2 ? 1 : -1, h = rnd(7, 16); put(G.rock, n % 7 ? RIDGE : M.rock, roadX(z) + sd * rnd(42, 70), h * .5, z, rnd(5, 9), h / 3, rnd(5, 9)); }
   for (const s of [stops[0], stops[stops.length - 1]]) for (let k = -4; k <= 4; k++) {
     const z = s.z + k * 7;
@@ -124,7 +129,7 @@ function build(i) {
     for (const d of [-3, 3]) put(G.box, M.white, x + 1.2, 1.5, s.z + d, .2, 3, .2);
     for (let n = 0; n < 6; n++) { put(G.box, n % 2 ? M.shirt : M.roof, x - .8 + n % 2 * .7, .85, s.z - 2.5 + n, .45, 1.2, .3); put(G.head, M.skin, x - .8 + n % 2 * .7, 1.68, s.z - 2.5 + n); }
   }
-  for (const [name, z] of [['TOLLGATE', 1050], ['POLICE CHECKPOINT', 2700]]) if (inside(z)) {
+  for (const [name, z] of [['POLICE CHECKPOINT', 1050], ['RUSAPE TOLLGATE', 3050]]) if (inside(z)) {
     for (const d of [-9, 9]) put(G.box, M.white, roadX(z) + d, 2.7, z, .5, 5.4, .5);
     put(G.box, M.shirt, roadX(z), 5.5, z, 18.5, .4, .5);
     const m = sign(name); m.position.set(roadX(z), roadY(z) + 6.5, z); group.add(m);

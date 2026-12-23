@@ -95,19 +95,19 @@ export function createBus(scene) {
     if (before >= .5 && air < .5) api.onHiss();
     const drive = k.gas && !s.park ? Math.min(p.force, p.power / Math.max(Math.abs(s.v), 1)) : 0;
     s.v += dir * drive / mass * dt;
-    let slow = (Math.abs(s.v) > .05 ? .1 + s.v * s.v * 1.1 / mass : 0) + air * 6.5 * grip + (s.park ? 6 : 0);
+    let slow = (Math.abs(s.v) > .05 ? .1 + s.v * s.v * 1.1 / mass : 0) + air * 6.5 * grip + (!k.gas && Math.abs(s.v) > 3 ? .25 + p.mass / 40000 : 0) + (s.park ? 6 : 0);
     if (Math.abs(s.x - roadX(s.z)) > 8) slow += Math.abs(s.v) * .7;
     s.v = Math.sign(s.v) * Math.max(0, Math.abs(s.v) - slow * dt);
     s.v = Math.max(-4, Math.min(p.top / 3.6, s.v));
     const lock = .6 / (1 + Math.abs(s.v) * .09);
-    s.steer += (((k.left ? 1 : 0) - (k.right ? 1 : 0)) * lock - s.steer) * Math.min(1, dt * 2.5);
+    s.steer += (((k.left ? 1 : 0) - (k.right ? 1 : 0)) * lock - s.steer) * Math.min(1, dt * (1 + 3600 / p.mass));
     const cap = 4 * grip / Math.max(Math.abs(s.v), 1), yaw = Math.max(-cap, Math.min(cap, s.v / (p.len * .6) * Math.tan(s.steer)));
     s.h += yaw * dt; s.x += Math.sin(s.h) * s.v * dt; s.z = Math.max(0, s.z + Math.cos(s.h) * s.v * dt); if (s.z > END) { s.z = END; s.v = 0; }
     mesh.position.set(s.x, 0, s.z); mesh.rotation.y = s.h;
     s.air = air;
     const accel = dt ? (s.v - old) / dt : 0;
     pv += ((-accel * .007 - pitch) * 45 - pv * 7) * dt; pitch += pv * dt;
-    rv += ((yaw * s.v * .012 - roll) * 30 - rv * 5) * dt; roll += rv * dt;
+    rv += ((yaw * s.v * .012 * (p.h / 2.38) ** 2 - roll) * (30 - p.len) - rv * (4 + p.len / 5)) * dt; roll += rv * dt;
     sprung.rotation.set(pitch, 0, roll); sprung.position.y = Math.sin(s.z * 1.7) * Math.min(Math.abs(s.v), 20) * .0006;
     for (const w of wheels) { w.spin.rotation.x += s.v * dt / .38; if (w.front) w.pivot.rotation.y = s.steer; }
     spoke.rotation.z = rim.rotation.z = -s.steer * 4;
