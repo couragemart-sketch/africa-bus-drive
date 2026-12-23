@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { stops, roadX, roadY, END, leg, zoneAt } from './route.js';
+import { stops, roadX, roadY, END, leg, zoneAt, kmFromHarare } from './route.js';
 const SIZE = 300;
 const mat = c => new T.MeshLambertMaterial({ color: c, flatShading: true });
 const M = { trunk: mat(0x5a3d24), leaf: mat(0x4f6b2a), leaf2: mat(0x73802f), rock: mat(0x8d8175), grass: mat(0xb9a352), pole: mat(0x4a3b2c), white: mat(0xe8e8e0), roof: mat(0x0f6b45), skin: mat(0x6b4329), shirt: mat(0xb8402f), ground: mat(0x9a9250) };
@@ -46,6 +46,22 @@ function sign(text) {
   g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.fillText(text, 192, 60);
   const m = new T.Mesh(new T.PlaneGeometry(6, 1.5), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c) })); m.rotation.y = Math.PI; return m;
 }
+const clamp = v => Math.min(1, Math.max(0, v));
+// Pass terrain: hillside on the driver's left going to Mutare, gorge on the right.
+function terr(x, z) {
+  const u = leg ? END - z : z, e = clamp((u - 4350) / 150) * clamp((5060 - u) / 80), d = (x - roadX(z)) * (leg ? -1 : 1);
+  return e * (d > 12 ? Math.min((d - 12) * .55, 26) : d < -12 ? -Math.min((-d - 12) * .7, 32) : 0);
+}
+const mound = (d, z) => 14 * clamp((z - 5086) / 30) * clamp((5146 - z) / 26) * clamp((30 - Math.abs(d - 36)) / 9);
+function grid(xs, zs, point, material) {
+  const p = [], c = [];
+  for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) for (const [a, k] of [[i - 1, j - 1], [i - 1, j], [i, j - 1], [i, j - 1], [i - 1, j], [i, j]]) { const [x, y, z, col] = point(xs[a], zs[k]); p.push(x, y, z); c.push(...col); }
+  const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(p, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(c, 3)); geo.computeVertexNormals();
+  return new T.Mesh(geo, material);
+}
+const BRIGHT = new T.MeshLambertMaterial({ color: 0x8fd14f, emissive: 0x223a0c });
+const LAND = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+const rgb = h => new T.Color(h).toArray(), FOREST = rgb(0x3f6430), SOIL = rgb(0x9c4a2a), LAWN = rgb(0x5c8a34);
 function build(i) {
   const group = new T.Group(), start = i * SIZE, lists = new Map(), o = new T.Object3D();
   let seed = i * 97 + 13;
@@ -56,7 +72,11 @@ function build(i) {
     if (!lists.has(key)) lists.set(key, [geo, material, []]);
     lists.get(key)[2].push(o.matrix.clone());
   };
-  group.add(ribbon(start, 500, -.12, M.ground), ribbon(start, 19, 0, gravel), ribbon(start, 14, .04, asphalt));
+  const house = (x, z, n, sx = 5, sz = 4, y = 0) => { put(G.box, WALLS[n % 4], x, y + 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, y + 3.5, z, sx + 1, 1.5, sz + 1); };
+  const u0 = leg ? END - start - SIZE : start, pass = u0 < 5060 && u0 + SIZE > 4350;
+  group.add(pass ? grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: 26 }, (_, n) => start + n * 12), (d, z) => [roadX(z) + d, roadY(z) + terr(roadX(z) + d, z) - .12, z, FOREST], LAND) : ribbon(start, 500, -.12, M.ground), ribbon(start, 19, 0, gravel), ribbon(start, 14, .04, asphalt));
+  if (pass) for (let n = 0; n < 420; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (n % 2 ? 1 : -1) * rnd(14, 90), k = rnd(.7, 1.5); if (!leg && z > 4930 && z < 5140 && x > roadX(z)) continue; put(G.leaf, n % 3 ? M.leaf : RIDGE, x, terr(x, z) + 1.4 * k, z, k, k * .7, k); }
+  if (pass) for (let n = 0; n < 26; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (leg ? 1 : -1) * rnd(55, 130); if (terr(x, z) < -6) house(x, z, n, 4, 5, terr(x, z)); }
   const side = () => (rnd(0, 1) < .5 ? -1 : 1);
   const zone = zoneAt(start + SIZE / 2), town = TOWN[zone];
   for (let n = 0; n < (town?.[2] || 0); n++) {
@@ -68,7 +88,7 @@ function build(i) {
   if (town) for (let z = start; z < start + SIZE; z += 40) for (const sd of [-1, 1]) { put(G.pole, M.pole, roadX(z) + sd * 10, 3, z, .7, .75, .7); put(G.box, M.white, roadX(z) + sd * 9.2, 6, z, 1.6, .15, .4); }
   if (zone === 'ruwa' || zone === 'rusape') for (let z = start + 20; z < start + SIZE; z += 28) { const x = roadX(z) - 12; put(G.box, M.trunk, x, .5, z, 1.4, 1, 2.6); put(G.box, z % 56 < 28 ? M.shirt : M.white, x, 2.3, z, 2.4, .12, 3.2); put(G.head, M.skin, x - 1, 1.5, z); put(G.box, M.roof, x - 1, .8, z, .4, 1.1, .3); }
   if (zone === 'marondera') { const z = start + 150, x = roadX(z) - 15; put(G.box, M.shirt, x, 4.2, z, 9, .5, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2, z + d, .35, 4, .35); put(G.box, M.roof, x, .8, z + d / 2, .8, 1.6, .5); } }
-  const house = (x, z, n, sx = 5, sz = 4) => { put(G.box, WALLS[n % 4], x, 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, 3.5, z, sx + 1, 1.5, sz + 1); };
+  
   if (['ruwa', 'marondera', 'macheke', 'headlands', 'rusape', 'nyazura'].includes(zone)) {
     for (let n = 0; n < 24; n++) house(roadX(start + 12 + (n >> 1) % 12 * 11) + (n % 2 ? 1 : -1) * (52 + n % 3 * 9), start + 12 + (n >> 1) % 12 * 22, n);
     if (i % 2 === 0) {
@@ -81,19 +101,21 @@ function build(i) {
   if (['ruwa', 'marondera', 'wood', 'headlands'].includes(zone)) for (let r = 0; r < 4; r++) for (let z = start + 180; z < start + 290; z += 7) {
     const x = roadX(z) + (i % 2 ? 1 : -1) * (21 + r * 5); put(G.pole, BARK, x, 5, z, 1.2, 1.25, 1.2); put(G.leaf, GUM, x, 11, z, .55, 1.3, .55);
   }
+  for (const p of [stops[0], stops[stops.length - 1]]) for (const e of [-1, 1]) for (let k = 0; k < 9; k++) {
+    const z = p.z + e * (52 - k * 2.4);
+    if (z >= start && z < start + SIZE) { const x = roadX(z) + 7 + k * 1.5; put(G.box, TAR, x, .04, z, 6, .1, 3.4); put(G.box, M.white, x - 3, .11, z, .2, .06, 2); }
+  }
   if (!leg && start <= 5110 && start + SIZE > 5110) {
     ['WELCOME TO', 'MUTARE'].forEach((word, row) => [...word].forEach((ch, k) => GLYPH[ch]?.split('').forEach((bit, p) => {
       if (bit !== '1') return;
       const col = k * 4 + p % 3 - (word.length * 4 - 1) / 2, up = (1 - row) * 6 + 4 - Math.floor(p / 3);
-      put(G.rock, M.leaf, roadX(5110) + 34 - col * .9, 2 + up * .95, 5110 + up * .45, .24, .22, .24);
+      for (const o of [-.22, .22]) { const d = 36 - col * .9 + o, z = 5090 + up * 2.2; put(G.rock, BRIGHT, roadX(z) + d, mound(d, z) + .5, z, .22, .25, .3); }
     })));
-    for (let up = 0; up < 12; up++) put(G.box, EARTH, roadX(5110) + 34, 1.5 + up * .95, 5111.2 + up * .45, 40, 1, .5);
+    group.add(grid(Array.from({ length: 31 }, (_, n) => 6 + n * 2), Array.from({ length: 31 }, (_, n) => 5086 + n * 2), (d, z) => [roadX(z) + d, roadY(z) + mound(d, z) - .05, z, ((d - 36) / 23) ** 2 + ((z - 5101) / 17) ** 2 < 1 ? SOIL : LAWN], LAND));
   }
   const mid = start + 150, u = leg ? END - mid : mid;
   if (u > 1750 && u < 4300 && !town) for (let n = 0; n < 4; n++) put(G.field, n % 2 ? M.leaf : M.ground, roadX(start + n * 70 + 40) + (n % 2 ? 1 : -1) * 85, .05, start + n * 70 + 40, 26, 1, 26);
   if (u >= 1800 && u < 2100) { const z = mid, x = roadX(z) - 20; house(x, z, 1, 8, 16); put(G.box, M.shirt, x + 7, 4, z, 6, .4, 12); for (const d of [-4, 4]) put(G.box, M.white, x + 9, 2, z + d, .3, 4, .3); const q = sign('HALFWAY HOUSE'); q.position.set(roadX(z - 18) + 12, roadY(z - 18) + 3, z - 18); group.add(q); }
-  if (u > 4800 && u < 5200) for (let n = 0; n < 40; n++) house(roadX(start + n * 7.5) + (n % 2 ? 1 : -1) * (48 + (n * 37) % 80), start + n * 7.5, n, 4, 4);
-  if (zone === 'pass') for (let n = 0; n < 30; n++) { const z = start + n * 10, sd = n % 2 ? 1 : -1, h = rnd(7, 16); put(G.rock, n % 7 ? RIDGE : M.rock, roadX(z) + sd * rnd(42, 70), h * .5, z, rnd(5, 9), h / 3, rnd(5, 9)); }
   for (const s of [stops[0], stops[stops.length - 1]]) for (let k = -4; k <= 4; k++) {
     const z = s.z + k * 7;
     if (z < start || z >= start + SIZE) continue;
@@ -102,16 +124,16 @@ function build(i) {
     if (k % 2 === 0) { put(G.box, M.roof, x + 28, 3.2, z, 4, .2, 6); put(G.box, M.white, x + 29.8, 1.6, z, .2, 3.2, .2); put(G.head, M.skin, x + 27.5, 1.6, z); put(G.box, M.shirt, x + 27.5, .8, z, .4, 1.1, .3); }
     if (k % 3) { put(G.box, k % 2 ? M.white : M.shirt, x + 21, 1.2, z, 4.6, 1.8, 1.9); put(G.box, TAR, x + 21, 1.7, z, 4, .6, 1.95); }
   }
-  for (let n = 0; n < (town ? 5 : zone === 'kopje' ? 34 : 70); n++) {
+  for (let n = 0; n < (pass ? 0 : town ? 5 : zone === 'kopje' ? 34 : 70); n++) {
     const z = start + rnd(0, SIZE), x = roadX(z) + side() * (town ? rnd(55, 90) : rnd(15, 55)), k = rnd(.7, 1.25), leaf = n % 3 ? M.leaf : M.leaf2;
     put(G.trunk, M.trunk, x, 2 * k, z, k, k, k);
     for (const [dx, dy, s] of [[0, 4.4, 1], [-1.7, 3.8, .65], [1.6, 4, .7]]) put(G.leaf, leaf, x + dx * k, dy * k, z + dx * .4, s * k, s * k * .34, s * k);
   }
-  for (let n = 0; n < (zone === 'kopje' ? 7 : town ? 0 : 2); n++) {
+  for (let n = 0; n < (pass ? 0 : zone === 'kopje' ? 7 : town ? 0 : 2); n++) {
     const z = start + rnd(0, SIZE), x = roadX(z) + side() * rnd(30, 90);
     for (const [dx, dy, s] of [[0, 1, 1.8], [3.6, .6, 1.2], [-3.3, .5, 1.1], [.6, 4.2, 1.1], [-.2, 6.3, .7], [2.5, 3, .8]]) put(G.rock, M.rock, x + dx, dy, z + dx * .5, s, s * .75, s);
   }
-  for (let n = 0; n < 420; n++) { const z = start + rnd(0, SIZE), k = rnd(.6, 1.6); put(G.grass, M.grass, roadX(z) + side() * rnd(10, 34), .3 * k, z, k, k, k); }
+  for (let n = 0; n < (pass ? 0 : 420); n++) { const z = start + rnd(0, SIZE), k = rnd(.6, 1.6); put(G.grass, M.grass, roadX(z) + side() * rnd(10, 34), .3 * k, z, k, k, k); }
   const wires = [];
   for (let z = start; z < start + SIZE; z += 30) {
     put(G.pole, M.pole, roadX(z) - 13, 4, z); put(G.box, M.pole, roadX(z) - 13, 7.6, z, 1.8, .14, .14);
@@ -121,7 +143,7 @@ function build(i) {
   group.add(new T.LineSegments(lines, new T.LineBasicMaterial({ color: 0x222222 })));
   const place = (text, z, y = 3) => { const m = sign(text); m.position.set(roadX(z) + 12, roadY(z) + y, z); group.add(m); put(G.box, M.pole, roadX(z) + 12, y / 2, z + .1, .2, y, .2); };
   const inside = z => z >= start && z < start + SIZE, last = stops[stops.length - 1];
-  for (let z = 300; z < END - 200; z += 700) if (inside(z)) place(`A3  ${last.name} ${((last.z - z) / 1000).toFixed(1)} km`, z);
+  for (let z = 300; z < END - 200; z += 700) if (inside(z)) { const k = Math.round(kmFromHarare(leg ? END - z : z)); place(`Mutare ${263 - k} · Harare ${k} km`, z); }
   for (const s of stops) if (inside(s.z)) {
     place(s.name, s.z + 10, 4);
     const x = roadX(s.z) + 11.5;

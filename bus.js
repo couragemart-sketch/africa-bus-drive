@@ -96,7 +96,8 @@ export function createBus(scene) {
     const drive = k.gas && !s.park ? Math.min(p.force, p.power / Math.max(Math.abs(s.v), 1)) : 0;
     s.v += dir * drive / mass * dt;
     let slow = (Math.abs(s.v) > .05 ? .1 + s.v * s.v * 1.1 / mass : 0) + air * 6.5 * grip + (!k.gas && Math.abs(s.v) > 3 ? .25 + p.mass / 40000 : 0) + (s.park ? 6 : 0);
-    if (Math.abs(s.x - roadX(s.z)) > 8) slow += Math.abs(s.v) * .7;
+    const rank = (s.z < 75 || s.z > END - 75) && s.x > roadX(s.z) && s.x - roadX(s.z) < 32;
+    if (!rank && Math.abs(s.x - roadX(s.z)) > 8) slow += Math.abs(s.v) * .7;
     s.v = Math.sign(s.v) * Math.max(0, Math.abs(s.v) - slow * dt);
     s.v = Math.max(-4, Math.min(p.top / 3.6, s.v));
     const lock = .6 / (1 + Math.abs(s.v) * .09);
