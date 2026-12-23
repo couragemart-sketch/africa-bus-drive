@@ -2,7 +2,7 @@
   "name": "africa-bus-drive",
   "version": "9.0.0",
   "private": true,
-  "scripts": { "build": "node make-route.js && esbuild src/main.js --bundle --minify --outfile=www/main.js && cp src/index.html www/ && (cp -r assets www/ || true)" },
+  "scripts": { "build": "node make-route.js && esbuild src/main.js --bundle --minify --outfile=www/main.js && cp src/index.html www/ && mkdir -p www/assets/models && (cp *.glb www/assets/models/ || true) && (cp -r assets/. www/assets/ || true)" },
   "dependencies": { "@capacitor/android": "7.4.3", "@capacitor/core": "7.4.3", "three": "0.170.0" },
   "devDependencies": { "@capacitor/cli": "7.4.3", "esbuild": "0.25.0" }
 }
