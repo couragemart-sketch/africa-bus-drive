@@ -1,20 +1,37 @@
+import A3 from '../a3_route.json';
 // Compressed game metres. The return leg is the same road turned 180 degrees.
 export const END = 5300;
 const towns = [['Harare', 20, 14], ['Ruwa', 600, 4], ['Marondera', 1500, 4], ['Rusape', 3400, 3], ['Mutare', 5280, 0]];
 const wait = [14, 4, 4, 3, 0];
-const bend = z => 30 * Math.sin(z / 220) + 12 * Math.sin(z / 90);
 const hill = z => 3 * (1 - Math.cos(z / 140)) + 1.2 * (1 - Math.cos(z / 55));
 const pass = u => (u > 4300 && u < 5200 ? Math.sin(Math.PI * (u - 4300) / 900) ** 2 : 0);
 export const zoneAt = z => { const u = leg ? END - z : z; return u < 450 ? 'harare' : u > 500 && u < 800 ? 'ruwa' : u > 1300 && u < 1750 ? 'marondera' : u > 1950 && u < 2150 ? 'macheke' : u > 2350 && u < 2650 ? 'headlands' : u > 3850 && u < 4150 ? 'nyazura' : u > 3200 && u < 3600 ? 'rusape' : u > 5150 ? 'mutare' : u > 4300 ? 'pass' : u > 1750 ? 'kopje' : 'wood'; };
 export let leg = 0, stops = [];
-// Real A3 kilometres from Harare at each game position (outbound).
-const KM = [[0, 0], [20, 0], [600, 22], [1500, 72], [2050, 105], [2500, 135], [3400, 170], [4000, 195], [4700, 252], [5280, 263], [5300, 263]];
+// Anchor each game position to the real kilometre of that town.
+const at = name => A3.towns.find(t => t.name === name).km * 263 / A3.length;
+const KM = [[0, 0], [20, 0], [600, at('Ruwa')], [1500, at('Marondera')], [2050, at('Macheke')], [2500, at('Headlands')], [3400, at('Rusape')], [4000, at('Nyazura')], [4700, at('Christmas Pass')], [5280, 263], [5300, 263]];
 export function kmFromHarare(u) { const i = Math.max(1, KM.findIndex(p => p[0] >= u)), [a, x] = KM[i - 1], [c, y] = KM[i]; return x + (y - x) * Math.min(1, Math.max(0, (u - a) / (c - a))); }
 export const kmLeft = z => (leg ? kmFromHarare(END - z) : 263 - kmFromHarare(z));
 export function setLeg(n) {
   leg = n;
   const order = n ? [...towns].reverse() : towns;
   stops = order.map((t, i) => ({ name: t[0], z: n ? END - t[1] : t[1], waiting: wait[i] }));
+}
+// Road bends follow the real road: compare the local compass heading with the 8 km trend.
+function heading(from, to) {
+  const p = k => A3.points[Math.max(0, Math.min(A3.points.length - 1, Math.round(k / 0.075)))];
+  const a = p(from), b = p(to);
+  return Math.atan2((b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), b[0] - a[0]);
+}
+const FIRST = -400, BENDS = [0];
+for (let u = FIRST + 10; u <= END + 800; u += 10) {
+  const k = kmFromHarare(u) * A3.length / 263, d = heading(k - .5, k + .5) - heading(k - 4, k + 4);
+  const turn = Math.atan2(Math.sin(d), Math.cos(d));
+  BENDS.push(BENDS[BENDS.length - 1] - Math.max(-.3, Math.min(.3, turn * .6)) * 10);
+}
+function bend(u) {
+  const i = Math.max(0, Math.min(BENDS.length - 1.001, (u - FIRST) / 10)), n = Math.floor(i);
+  return BENDS[n] + (BENDS[n + 1] - BENDS[n]) * (i - n);
 }
 const curve = u => bend(u) + 16 * Math.sin(u / 70) * pass(u);
 export const roadX = z => (leg ? -curve(END - z) : curve(z));
