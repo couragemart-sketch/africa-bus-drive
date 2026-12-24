@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { stops, roadX, roadY, END, leg, zoneAt, kmFromHarare } from './route.js';
+import { stops, roadX, roadY, END, leg, zoneAt, kmFromHarare, flyAt } from './route.js';
+import { mutareDecor } from './mutare-decor.js';
 const SIZE = 300;
 const mat = c => new T.MeshLambertMaterial({ color: c, flatShading: true });
 const M = { trunk: mat(0x5a3d24), leaf: mat(0x4f6b2a), leaf2: mat(0x73802f), rock: mat(0x8d8175), grass: mat(0xb9a352), pole: mat(0x4a3b2c), white: mat(0xe8e8e0), roof: mat(0x0f6b45), skin: mat(0x6b4329), shirt: mat(0xb8402f), ground: mat(0x9a9250) };
@@ -29,11 +30,11 @@ const asphalt = texture('#46484a', g => {
   g.fillStyle = '#e3b52e'; g.fillRect(126, 0, 4, 150);
 });
 const gravel = texture('#9c5a36');
-function ribbon(start, width, lift, material) {
+function ribbon(start, width, lift, material, ground) {
   const p = [], uv = [], n = [];
   for (let z = start; z < start + SIZE; z += 6) {
     for (const [dx, dz, u] of [[-1, 0, 0], [-1, 6, 0], [1, 0, 1], [1, 0, 1], [-1, 6, 0], [1, 6, 1]]) {
-      p.push(roadX(z + dz) + dx * width / 2, roadY(z + dz) + lift, z + dz); uv.push(u, (z + dz) / 12); n.push(0, 1, 0);
+      p.push(roadX(z + dz) + dx * width / 2, roadY(z + dz) - (ground ? flyAt(z + dz) : 0) + lift, z + dz); uv.push(u, (z + dz) / 12); n.push(0, 1, 0);
     }
   }
   const geo = new T.BufferGeometry();
@@ -49,7 +50,7 @@ function sign(text) {
 const clamp = v => Math.min(1, Math.max(0, v));
 // Pass terrain: hillside on the driver's left going to Mutare, gorge on the right.
 function terr(x, z) {
-  const u = leg ? END - z : z, e = clamp((u - 4350) / 150) * clamp((5060 - u) / 80), d = (x - roadX(z)) * (leg ? -1 : 1);
+  const u = leg ? END - z : z, e = clamp((u - 4300) / 80) * clamp((4680 - u) / 80), d = (x - roadX(z)) * (leg ? -1 : 1);
   return e * (d > 12 ? Math.min((d - 12) * .55, 26) : d < -12 ? -Math.min((-d - 12) * .7, 32) : 0);
 }
 const mound = (d, z) => 14 * clamp((z - 5086) / 30) * clamp((5146 - z) / 26) * clamp((30 - Math.abs(d - 36)) / 9);
@@ -67,14 +68,15 @@ function build(i) {
   let seed = i * 97 + 13;
   const rnd = (a, b) => a + (seed = (seed * 16807) % 2147483647) / 2147483647 * (b - a);
   const put = (geo, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
-    o.position.set(x, y + roadY(z), z); o.scale.set(sx, sy, sz); o.rotation.set(0, geo === G.box || geo === G.roof ? 0 : (x + z) % 3, 0); o.updateMatrix();
+    o.position.set(x, y + roadY(z) - (Math.abs(x - roadX(z)) > 11 ? flyAt(z) : 0), z); o.scale.set(sx, sy, sz); o.rotation.set(0, geo === G.box || geo === G.roof ? 0 : (x + z) % 3, 0); o.updateMatrix();
     const key = geo.uuid + material.uuid;
     if (!lists.has(key)) lists.set(key, [geo, material, []]);
     lists.get(key)[2].push(o.matrix.clone());
   };
   const house = (x, z, n, sx = 5, sz = 4, y = 0) => { put(G.box, WALLS[n % 4], x, y + 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, y + 3.5, z, sx + 1, 1.5, sz + 1); };
-  const u0 = leg ? END - start - SIZE : start, pass = u0 < 5060 && u0 + SIZE > 4350;
-  group.add(pass ? grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: 26 }, (_, n) => start + n * 12), (d, z) => [roadX(z) + d, roadY(z) + terr(roadX(z) + d, z) - .12, z, FOREST], LAND) : ribbon(start, 500, -.12, M.ground), ribbon(start, 19, 0, gravel), ribbon(start, 14, .04, asphalt));
+  const u0 = leg ? END - start - SIZE : start, pass = u0 < 4680 && u0 + SIZE > 4300, dual = u0 < 5300 && u0 + SIZE > 4300;
+  group.add(pass ? grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: 26 }, (_, n) => start + n * 12), (d, z) => [roadX(z) + d, roadY(z) + terr(roadX(z) + d, z) - .12, z, FOREST], LAND) : ribbon(start, 500, -.12, M.ground, true), ribbon(start, dual ? 21 : 19, 0, gravel), ribbon(start, dual ? 17 : 14, .04, asphalt));
+  mutareDecor(start, SIZE, { put, box: G.box, mat: { ...M, tar: TAR }, sign, group });
   if (pass) for (let n = 0; n < 420; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (n % 2 ? 1 : -1) * rnd(14, 90), k = rnd(.7, 1.5); if (!leg && z > 4930 && z < 5140 && x > roadX(z)) continue; put(G.leaf, n % 3 ? M.leaf : RIDGE, x, terr(x, z) + 1.4 * k, z, k, k * .7, k); }
   if (pass) for (let n = 0; n < 26; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (leg ? 1 : -1) * rnd(55, 130); if (terr(x, z) < -6) house(x, z, n, 4, 5, terr(x, z)); }
   const side = () => (rnd(0, 1) < .5 ? -1 : 1);
@@ -111,7 +113,7 @@ function build(i) {
       const col = k * 4 + p % 3 - (word.length * 4 - 1) / 2, up = (1 - row) * 6 + 4 - Math.floor(p / 3);
       for (const o of [-.22, .22]) { const d = 36 - col * .9 + o, z = 5090 + up * 2.2; put(G.rock, BRIGHT, roadX(z) + d, mound(d, z) + .5, z, .22, .25, .3); }
     })));
-    group.add(grid(Array.from({ length: 31 }, (_, n) => 6 + n * 2), Array.from({ length: 31 }, (_, n) => 5086 + n * 2), (d, z) => [roadX(z) + d, roadY(z) + mound(d, z) - .05, z, ((d - 36) / 23) ** 2 + ((z - 5101) / 17) ** 2 < 1 ? SOIL : LAWN], LAND));
+    group.add(grid(Array.from({ length: 31 }, (_, n) => 6 + n * 2), Array.from({ length: 31 }, (_, n) => 5086 + n * 2), (d, z) => [roadX(z) + d, roadY(z) - flyAt(z) + mound(d, z) - .05, z, ((d - 36) / 23) ** 2 + ((z - 5101) / 17) ** 2 < 1 ? SOIL : LAWN], LAND));
   }
   const mid = start + 150, u = leg ? END - mid : mid;
   if (u > 1750 && u < 4300 && !town) for (let n = 0; n < 4; n++) put(G.field, n % 2 ? M.leaf : M.ground, roadX(start + n * 70 + 40) + (n % 2 ? 1 : -1) * 85, .05, start + n * 70 + 40, 26, 1, 26);

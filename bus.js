@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { roadX, END } from './route.js';
+import { roadX, roadY, leg, END } from './route.js';
+import { ROUNDABOUT } from './mutare.js';
 const L = 3.5, W = 1.95;
 export function createBus(scene) {
   const mesh = new T.Group(), sprung = new T.Group(), body = new T.Group(), cab = new T.Group();
@@ -95,9 +96,13 @@ export function createBus(scene) {
     if (before >= .5 && air < .5) api.onHiss();
     const drive = k.gas && !s.park ? Math.min(p.force, p.power / Math.max(Math.abs(s.v), 1)) : 0;
     s.v += dir * drive / mass * dt;
+    // Gravity on the slope: heavy buses lose speed climbing and gain it descending.
+    const g = 7.8 * (roadY(s.z + 2) - roadY(s.z - 2)) / 4 * Math.cos(s.h);
+    if (Math.abs(s.v) > .05 || Math.abs(g) > .4) s.v -= g * dt;
     let slow = (Math.abs(s.v) > .05 ? .1 + s.v * s.v * 1.1 / mass : 0) + air * 6.5 * grip + (!k.gas && Math.abs(s.v) > 3 ? .25 + p.mass / 40000 : 0) + (s.park ? 6 : 0);
     const rank = (s.z < 75 || s.z > END - 75) && s.x > roadX(s.z) && s.x - roadX(s.z) < 32;
-    if (!rank && Math.abs(s.x - roadX(s.z)) > 8) slow += Math.abs(s.v) * .7;
+    const circle = Math.abs((leg ? END - s.z : s.z) - ROUNDABOUT) < 22 && Math.abs(s.x - roadX(s.z)) < 15;
+    if (!rank && !circle && Math.abs(s.x - roadX(s.z)) > 9.5) slow += Math.abs(s.v) * .7;
     s.v = Math.sign(s.v) * Math.max(0, Math.abs(s.v) - slow * dt);
     s.v = Math.max(-4, Math.min(p.top / 3.6, s.v));
     const lock = .6 / (1 + Math.abs(s.v) * .09);

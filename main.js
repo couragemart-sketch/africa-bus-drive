@@ -257,7 +257,6 @@ function loop(now) {
   bus.update(dt, { ...input, gas }, env.grip(), save.pax);
   if (!test) save.fuel = Math.max(0, save.fuel - Math.abs(s.z - before) / (85 * model().eco));
   const y = roadY(s.z);
-  if (Math.abs(s.v) > 1) s.v -= (roadY(s.z + 2) - roadY(s.z - 2)) / 4 * 4 * dt; // gravity on climbs
   bus.mesh.position.y = y; bus.mesh.rotation.x = -(roadY(s.z + 2) - roadY(s.z - 2)) / 4;
   world(s.z);
   if (traffic(dt, s)) { s.v = 0; save.hits++; save.cond = Math.max(0, save.cond - 5); burst(.5, 'lowpass', 500, .8); }

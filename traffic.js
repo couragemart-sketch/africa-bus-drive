@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { roadX, roadY, zoneAt, leg, END } from './route.js';
+import { laneOffset, DUAL_FROM } from './mutare.js';
 const glass = new T.MeshPhongMaterial({ color: 0x1b3440 }), black = new T.MeshPhongMaterial({ color: 0x111111 });
 const cube = new T.BoxGeometry(1, 1, 1), tyre = new T.CylinderGeometry(.4, .4, .3, 10); tyre.rotateZ(Math.PI / 2);
 // [length, parts as width, height, depth, y, z, isGlass]
@@ -22,7 +23,7 @@ export function createTraffic(scene) {
   });
   let clock = 0;
   // Traffic lights at the corridor junctions: 12 s green, 8 s red.
-  const marks = [580, 1480, 2040, 2490, 3380, 3990], road = new T.MeshLambertMaterial({ color: 0x3a3d40 });
+  const marks = [580, 1480, 2040, 2490, 3380, 3990, 4820, 4900], road = new T.MeshLambertMaterial({ color: 0x3a3d40 });
   const lights = marks.map(() => { const g = new T.Group(), bulb = new T.MeshBasicMaterial();
     const slab = new T.Mesh(cube, road); slab.scale.set(46, .1, 8); slab.position.y = .02; g.add(slab);
     for (const x of [-8, 8]) { const p = new T.Mesh(cube, black); p.scale.set(.2, 4, .2); p.position.set(x, 2, Math.sign(x) * -5); const l = new T.Mesh(cube, bulb); l.scale.set(.6, .6, .6); l.position.set(x, 4.2, p.position.z); g.add(p, l); }
@@ -30,14 +31,15 @@ export function createTraffic(scene) {
   function update(dt, bus) {
     let hit = false; clock += dt;
     for (const c of cars) {
-      let v = c.cruise, target = 3.5 * c.dir;
+      const cu = leg ? END - c.z : c.z, dual = cu > DUAL_FROM;
+      let v = c.cruise, target = laneOffset(cu, c.dir * (leg ? -1 : 1), c.len > 6) * (leg ? -1 : 1);
       if (c.dir > 0) {
         const gap = bus.z - c.z, slow = Math.abs(bus.v) < c.cruise - 3 && bus.x > roadX(bus.z);
         const clear = !cars.some(o => o.dir < 0 && o.z - c.z > -10 && o.z - c.z < 140);
-        if (slow && gap > -12 && gap < 35 && (clear || c.off < 0)) target = -3.5;
+        if (!dual && slow && gap > -12 && gap < 35 && (clear || c.off < 0)) target = -3.5;
         else if (gap > 0 && gap < 16 && Math.abs(roadX(c.z) + c.off - bus.x) < 2.3) v = Math.max(0, Math.min(v, bus.v));
       }
-      for (const o of cars) if (o !== c && o.dir === c.dir) { const d = (o.z - c.z) * c.dir; if (d > 0 && d < (o.len + c.len) / 2 + 6) v = Math.min(v, o.cruise * .8); }
+      for (const o of cars) if (o !== c && o.dir === c.dir && Math.abs(o.off - c.off) < 2.3) { const d = (o.z - c.z) * c.dir; if (d > 0 && d < (o.len + c.len) / 2 + 6) v = Math.min(v, o.cruise * .8); }
       const u = leg ? END - c.z : c.z;
       if (!['wood', 'kopje', 'pass'].includes(zoneAt(c.z))) v *= .6;
       if (Math.abs(u - 3050) < 60) v = Math.min(v, 5);

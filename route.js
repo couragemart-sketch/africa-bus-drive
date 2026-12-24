@@ -1,11 +1,12 @@
 import A3 from '../a3_route.json';
+import { height as profile, flyover } from './mutare.js';
 // Compressed game metres. The return leg is the same road turned 180 degrees.
 export const END = 5300;
 const towns = [['Harare', 20, 14], ['Ruwa', 600, 4], ['Marondera', 1500, 4], ['Rusape', 3400, 3], ['Mutare', 5280, 0]];
 const wait = [14, 4, 4, 3, 0];
 const hill = z => 3 * (1 - Math.cos(z / 140)) + 1.2 * (1 - Math.cos(z / 55));
-const pass = u => (u > 4300 && u < 5200 ? Math.sin(Math.PI * (u - 4300) / 900) ** 2 : 0);
-export const zoneAt = z => { const u = leg ? END - z : z; return u < 450 ? 'harare' : u > 500 && u < 800 ? 'ruwa' : u > 1300 && u < 1750 ? 'marondera' : u > 1950 && u < 2150 ? 'macheke' : u > 2350 && u < 2650 ? 'headlands' : u > 3850 && u < 4150 ? 'nyazura' : u > 3200 && u < 3600 ? 'rusape' : u > 5150 ? 'mutare' : u > 4300 ? 'pass' : u > 1750 ? 'kopje' : 'wood'; };
+const pass = u => (u > 4300 && u < 4680 ? Math.sin(Math.PI * (u - 4300) / 380) ** 2 : 0);
+export const zoneAt = z => { const u = leg ? END - z : z; return u < 450 ? 'harare' : u > 500 && u < 800 ? 'ruwa' : u > 1300 && u < 1750 ? 'marondera' : u > 1950 && u < 2150 ? 'macheke' : u > 2350 && u < 2650 ? 'headlands' : u > 3850 && u < 4150 ? 'nyazura' : u > 3200 && u < 3600 ? 'rusape' : u > 4680 ? 'mutare' : u > 4300 ? 'pass' : u > 1750 ? 'kopje' : 'wood'; };
 export let leg = 0, stops = [];
 
 const hasRoute = A3 && Array.isArray(A3.points) && A3.points.length > 1 && Array.isArray(A3.towns) && A3.length > 0;
@@ -43,6 +44,7 @@ function bend(u) {
 }
 const curve = u => bend(u) + 16 * Math.sin(u / 70) * pass(u);
 export const roadX = z => (leg ? -curve(END - z) : curve(z));
-const height = u => hill(u) + 22 * pass(u);
+const height = u => profile(u, hill(u));
+export const flyAt = z => flyover(leg ? END - z : z);
 export const roadY = z => height(leg ? END - z : z);
 setLeg(0);
