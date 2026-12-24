@@ -13,7 +13,7 @@ jobs:
       - name: Put game files into src
         run: |
           mkdir -p src
-          for f in index.html main.js route.js world.js bus.js traffic.js environment.js camera.js input.js; do
+          for f in index.html main.js route.js world.js bus.js traffic.js environment.js camera.js input.js mutare.js mutare-decor.js; do
             if [ -f "$f" ]; then mv "$f" "src/$f"; fi
             if [ ! -f "src/$f" ]; then echo "Missing file: $f"; exit 1; fi
           done
