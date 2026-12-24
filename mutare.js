@@ -1,6 +1,6 @@
 // Sakubva -> Christmas Pass. u = game metres from Harare (compressed, about 1:9).
 const sm = (a, b, u) => { const t = Math.min(1, Math.max(0, (u - a) / (b - a))); return t * t * t * (t * (t * 6 - 15) + 10); };
-export const LANE = 3.6, MEDIAN = 2, DUAL_FROM = 4300, ROUNDABOUT = 5215;
+export const LANE = 3.6, MEDIAN = 2, DUAL_FROM = 120, ROUNDABOUT = 5215;
 export const SEGMENTS = [
   { id: 'sakubva_rank', u: [5300, 5235], lanes: 2, kph: 30, type: 'terminus' },
   { id: 'dublin_rd_roundabout', u: [5235, 5195], lanes: 2, kph: 30, type: 'roundabout' },

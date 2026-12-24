@@ -1,3 +1,4 @@
+import { roadX, roadY, END } from './src/route.js';
 // The bus GLBs: player bus, Garage showroom and lightweight traffic copies.
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -129,6 +130,15 @@ function repaint(texture, paint) {
   return out;
 }
 
+// Destination board with fleet number, front and back.
+function board(to, no, len) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 48;
+  const g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 256, 48); g.fillStyle = '#ffb52e'; g.font = 'bold 28px sans-serif'; g.textAlign = 'center'; g.fillText(`${no}  ${to}`, 128, 34);
+  const mat = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c) }), pair = new T.Group();
+  for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(1.6, 0.3), mat); m.position.set(0, 2.05, s * (len / 2 + 0.04)); if (s < 0) m.rotation.y = Math.PI; pair.add(m); }
+  return pair;
+}
+
 function dress(lod, [paint, accent, design], len, half) {
   const mats = new Map(), near = lod.levels[0].object;
   near.traverse((o) => {
@@ -252,6 +262,20 @@ export function createModels({ scene, bus, fleet, traffic, onReady }) {
   }
 
   // Traffic slot index → model id. Coaches replace some of the old box cars.
+  const parked = [];
+  const park = () => {
+    if (!parked.length) {
+      if (Object.keys(loaded).length < 6) return;
+      const ids = ['intercity', 'luxury', 'rural', 'flagship', 'midi', 'starter'];
+      for (let n = 0; n < 12; n++) {
+        const id = ids[n % 6], { light } = loaded[id], lod = light.lod.clone(true);
+        lod.traverse((o) => { if (o.isMesh) o.material = o.material.clone(); });
+        dress(lod, LIVERIES[(n * 4 + 6) % LIVERIES.length], light.len, 1.25);
+        lod.rotation.y = Math.PI / 2; scene.add(lod); parked.push(lod);
+      }
+    }
+    parked.forEach((p, n) => { const z = (n < 6 ? 20 : END - 20) + ((n % 6) - 2.5) * 9; p.position.set(roadX(z) + 21, roadY(z), z); });
+  };
   const cars = traffic.cars;
   const plan = [
     [0, 'starter'],
@@ -260,9 +284,9 @@ export function createModels({ scene, bus, fleet, traffic, onReady }) {
     [3, 'intercity'],
     [4, 'luxury'],
     [5, 'flagship'],
-    [6, 'starter'],
-    [7, 'midi'],
-    [8, 'rural'],
+    [6, 'luxury'],
+    [7, 'flagship'],
+    [8, 'intercity'],
   ];
 
   for (const [id, file] of Object.entries(FILES))
@@ -291,7 +315,8 @@ export function createModels({ scene, bus, fleet, traffic, onReady }) {
             c.mesh.add(lod, ...keep);
             c.len = loaded[id].light.len;
             const wheel = gltf.scene.getObjectByName('Wheel_FL') || gltf.scene.getObjectByName('Wheel_FR');
-            dress(lod, LIVERIES[plan.findIndex((p) => p[0] === i) % LIVERIES.length], c.len, (wheel ? Math.abs(wheel.position.z) : 0.9) + 0.17);
+            dress(lod, LIVERIES[[0, 1, 3, 4, 6, 2, 2, 6, 7][i]], c.len, (wheel ? Math.abs(wheel.position.z) : 0.9) + 0.17);
+            lod.levels[0].object.add(board(['HARARE', 'MUTARE', 'RUSAPE'][i % 3], 101 + i * 7, c.len));
             keep.forEach((l) => (l.position.z = Math.sign(l.position.z) * (c.len / 2 + 0.03)));
             c.wheels = [];
             lod.traverse((o) => {
@@ -321,6 +346,7 @@ export function createModels({ scene, bus, fleet, traffic, onReady }) {
   return {
     // id of the bus being driven, frame time, camera mode, and whether it is parked at a stop
     update(dt, id, mode, atStop, garageOpen) {
+      park();
       if (current?.id !== id) {
         if (current) {
           bus.sprung.remove(current.holder, lights);

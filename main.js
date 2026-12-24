@@ -77,11 +77,11 @@ function drawMirrors() {
   const show = mode > 0 ? mirrors : 0, W = innerWidth, H = innerHeight;
   if (!show) return;
   const mr = map.getBoundingClientRect(), lr = rect('#tl'), h = Math.max(36, Math.min(64, rect('#br').top - mr.bottom - 10));
-  const boxes = [[lr.left, lr.bottom + 6, 112, 68], [mr.right - h * 1.65, mr.bottom + 5, h * 1.65, h], [W / 2 - 80, rect('#tr').bottom + 8, 160, 48]];
+  const boxes = [[rect('#bl').left, rect('#bl').top - 62, 96, 56], [rect('#br').right - 96, rect('#br').top - 62, 96, 56], [W / 2 - 80, rect('#tr').bottom + 8, 160, 48]];
   views.forEach((v, n) => { const [x, y, w, h] = boxes[n]; v.q.visible = v.side || show === 2; v.q.position.set(x + w / 2, H - y - h / 2, 0); v.q.scale.set(w, h, 1); });
   const n = (frame >> 1) % (show === 2 ? 3 : 2), v = views[n];
   if (frame % 2 === 0) {
-    const eye = new T.Vector3(v.x, v.side ? 1.9 : model().h + .6, v.side ? s.len / 2 - .8 : -s.len / 2 - .4), look = new T.Vector3(v.x * 1.8, 1.2, -40);
+    const eye = new T.Vector3(v.x * 1.2, v.side ? 1.9 : model().h + .6, v.side ? s.len / 2 - .8 : -s.len / 2 - .4), look = new T.Vector3(v.x * 4.5, 1.2, -40);
     bus.mesh.updateMatrixWorld(true); bus.mesh.localToWorld(eye); bus.mesh.localToWorld(look);
     rear.position.copy(eye); rear.lookAt(look);
     bus.cab.visible = false; ren.setRenderTarget(v.rt); ren.render(scene, rear); ren.setRenderTarget(null); bus.cab.visible = true;
@@ -193,7 +193,7 @@ function sound(gas, horn) {
   to(A.rumble.gain, [.08, .16, .3][mode] + v * .003);
   to(A.whistle.frequency, 900 + rev * 1800); to(A.turbo.gain, gas && v > 4 ? [.012, .008, .003][mode] : 0);
   to(A.tyres.gain, Math.min(.25, v * .009) * [1, .7, .55][mode]);
-  to(A.rain.gain, env.grip() < 1 ? [.08, .12, .16][mode] : 0);
+  to(A.rain.gain, env.raining() ? [.08, .12, .16][mode] : 0);
   const sample = A.files.horn;
   if (sample && horn && !A.honk) A.honk = A.loop(A.gain(.4), sample);
   if (!horn && A.honk) { A.honk.stop(); A.honk = null; }
@@ -208,7 +208,7 @@ function tap(t) {
   if (t === 'mirror') { mirrors = (mirrors + 1) % 3; $('[data-t=mirror]').textContent = 'Mirrors: ' + ['off', 'side', 'full'][mirrors]; }
   if (t === 'cam') { mode = (mode + 1) % 3; bus.view(mode); }
   if (t === 'night') env.toggleNight();
-  if (t === 'rain') env.toggleRain();
+  if (t === 'rain') $('[data-t=rain]').textContent = 'Sky: ' + env.toggleRain();
   if (t === 'reset') { save.pax = 0; save.waiting = queue(); bus.reset(10); store(); }
   if (t === 'fuel') refuel();
   if (t === 'fix') {
@@ -293,7 +293,7 @@ function loop(now) {
   low.textContent = `Fuel ${Math.round(save.fuel)}%. Refuel Now $${price.fuel()}` + (save.cash < price.fuel() ? ` (you have $${save.cash}: part fill)` : '');
   for (const [t, on] of [['left', s.signal === 1], ['right', s.signal === -1], ['hazard', s.hazard], ['park', s.park], ['D', s.gear === 'D'], ['N', s.gear === 'N'], ['R', s.gear === 'R']]) $(`[data-t=${t}]`).classList.toggle('on', on);
   auto += dt; if (auto > 3) { auto = 0; store(); }
-  $('#hud').textContent = `${Math.round(Math.abs(s.v) * 3.6)} km/h | ${save.pax} aboard | $${save.cash} | fuel ${Math.round(save.fuel)}% | ${stops[stops.length - 1].name} ${Math.round(kmLeft(s.z))} km. ${note}`;
+  $('#hud').textContent = `${Math.round(Math.abs(s.v) * 3.6)} km/h | ${save.pax} aboard | $${save.cash} | fuel ${Math.round(save.fuel)}% | ${stops[stops.length - 1].name} ${Math.round(kmLeft(s.z))} km. ${note}${env.dark() && !s.lights ? ' Turn your headlights on.' : ''}`;
   models.update(dt, model().id, mode, i >= 0 && stopped, garage.style.display !== 'none');
   if (mode === 1) models.eye(cam);
   ren.render(scene, cam); frame++; drawMirrors(); drawDash(gas); requestAnimationFrame(loop);

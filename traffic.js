@@ -25,8 +25,8 @@ export function createTraffic(scene) {
   // Traffic lights at the corridor junctions: 12 s green, 8 s red.
   const marks = [580, 1480, 2040, 2490, 3380, 3990, 4820, 4900], road = new T.MeshLambertMaterial({ color: 0x3a3d40 });
   const lights = marks.map(() => { const g = new T.Group(), bulb = new T.MeshBasicMaterial();
-    const slab = new T.Mesh(cube, road); slab.scale.set(46, .1, 8); slab.position.y = .02; g.add(slab);
-    for (const x of [-8, 8]) { const p = new T.Mesh(cube, black); p.scale.set(.2, 4, .2); p.position.set(x, 2, Math.sign(x) * -5); const l = new T.Mesh(cube, bulb); l.scale.set(.6, .6, .6); l.position.set(x, 4.2, p.position.z); g.add(p, l); }
+    
+    for (const x of [-9.6, 9.6]) { const p = new T.Mesh(cube, black); p.scale.set(.2, 4, .2); p.position.set(x, 2, Math.sign(x) * -5); const l = new T.Mesh(cube, bulb); l.scale.set(.6, .6, .6); l.position.set(x, 4.2, p.position.z); g.add(p, l); }
     scene.add(g); return { g, bulb }; });
   function update(dt, bus) {
     let hit = false; clock += dt;

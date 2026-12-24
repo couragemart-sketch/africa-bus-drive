@@ -23,11 +23,8 @@ function texture(base, draw) {
   return new T.MeshLambertMaterial({ map: t });
 }
 const asphalt = texture('#46484a', g => {
-  g.fillStyle = '#00000028'; g.fillRect(50, 0, 26, 256); g.fillRect(180, 0, 26, 256);
-  g.fillStyle = '#2e2f31'; g.fillRect(150, 40, 40, 55); g.fillRect(30, 170, 30, 30);
   g.fillStyle = '#e8e8de'; g.fillRect(9, 0, 4, 256); g.fillRect(243, 0, 4, 256);
   for (let y = 0; y < 256; y += 16) { g.fillRect(2, y, 5, 6); g.fillRect(249, y, 5, 6); }
-  g.fillStyle = '#e3b52e'; g.fillRect(126, 0, 4, 150);
 });
 const gravel = texture('#9c5a36');
 function ribbon(start, width, lift, material, ground) {
@@ -62,6 +59,11 @@ function grid(xs, zs, point, material) {
 }
 const BRIGHT = new T.MeshLambertMaterial({ color: 0x8fd14f, emissive: 0x223a0c });
 const LAND = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+export const setSnow = on => { LAND.emissive.setHex(on ? 0x9aa0a6 : 0); asphalt.emissive.setHex(on ? 0x30343a : 0); TIN.forEach(m => m.emissive.setHex(on ? 0x777c82 : 0)); };
+const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const DRY = new T.Color(0x97914c), GREEN = new T.Color(0x3f6430), OLIVE = new T.Color(0x6d7c38), tint = new T.Color();
+// One ground palette blended along the route, with scrub mottling.
+const biome = (x, z) => { const u = leg ? END - z : z; tint.copy(DRY).lerp(GREEN, sm(3700, 4400, u)).lerp(OLIVE, sm(4600, 5200, u)); return tint.offsetHSL(0, 0, .025 * Math.sin(x * .09 + z * .05) * Math.sin(z * .023 - x * .04)).toArray(); };
 const rgb = h => new T.Color(h).toArray(), FOREST = rgb(0x3f6430), SOIL = rgb(0x9c4a2a), LAWN = rgb(0x5c8a34);
 function build(i) {
   const group = new T.Group(), start = i * SIZE, lists = new Map(), o = new T.Object3D();
@@ -73,9 +75,10 @@ function build(i) {
     if (!lists.has(key)) lists.set(key, [geo, material, []]);
     lists.get(key)[2].push(o.matrix.clone());
   };
-  const house = (x, z, n, sx = 5, sz = 4, y = 0) => { put(G.box, WALLS[n % 4], x, y + 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, y + 3.5, z, sx + 1, 1.5, sz + 1); };
-  const u0 = leg ? END - start - SIZE : start, pass = u0 < 4680 && u0 + SIZE > 4300, dual = u0 < 5300 && u0 + SIZE > 4300;
-  group.add(pass ? grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: 26 }, (_, n) => start + n * 12), (d, z) => [roadX(z) + d, roadY(z) + terr(roadX(z) + d, z) - .12, z, FOREST], LAND) : ribbon(start, 500, -.12, M.ground, true), ribbon(start, dual ? 21 : 19, 0, gravel), ribbon(start, dual ? 17 : 14, .04, asphalt));
+  const drive = (bx, z, edge) => { const d = bx - roadX(z), len = Math.abs(d) - 9 - edge; if (len > .5 && flyAt(z) < .3) put(G.box, TAR, roadX(z) + Math.sign(d) * (9 + len / 2), .0, z, len, .06, 3.2); };
+  const house = (x, z, n, sx = 5, sz = 4, y = 0) => { if (!y) drive(x, z, sx / 2); put(G.box, WALLS[n % 4], x, y + 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, y + 3.5, z, sx + 1, 1.5, sz + 1); };
+  const u0 = leg ? END - start - SIZE : start, pass = u0 < 4680 && u0 + SIZE > 4300;
+  group.add(grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: 26 }, (_, n) => start + n * 12), (d, z) => [roadX(z) + d, roadY(z) - flyAt(z) + terr(roadX(z) + d, z) - .12, z, biome(d, z)], LAND), ribbon(start, 21, 0, gravel), ribbon(start, 17, .04, asphalt));
   mutareDecor(start, SIZE, { put, box: G.box, mat: { ...M, tar: TAR }, sign, group });
   if (pass) for (let n = 0; n < 420; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (n % 2 ? 1 : -1) * rnd(14, 90), k = rnd(.7, 1.5); if (!leg && z > 4930 && z < 5140 && x > roadX(z)) continue; put(G.leaf, n % 3 ? M.leaf : RIDGE, x, terr(x, z) + 1.4 * k, z, k, k * .7, k); }
   if (pass) for (let n = 0; n < 26; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (leg ? 1 : -1) * rnd(55, 130); if (terr(x, z) < -6) house(x, z, n, 4, 5, terr(x, z)); }
@@ -83,7 +86,7 @@ function build(i) {
   const zone = zoneAt(start + SIZE / 2), town = TOWN[zone];
   for (let n = 0; n < (town?.[2] || 0); n++) {
     const z = start + rnd(0, SIZE), sd = n % 2 ? 1 : -1, h = rnd(town[0], town[1]), d = rnd(6, 13), bx = roadX(z) + sd * (sd > 0 && (zone === 'harare' || zone === 'mutare') ? rnd(36, 60) : rnd(19, 38));
-    put(G.box, WALLS[n % 4], bx, h / 2, z, 8, h, d); if (zone === 'harare') put(G.box, M.pole, bx, h + .2, z, 8.4, .4, d + .4);
+    put(G.box, WALLS[n % 4], bx, h / 2, z, 8, h, d); drive(bx, z, 4); if (zone === 'harare') put(G.box, M.pole, bx, h + .2, z, 8.4, .4, d + .4);
     else { put(G.roof, TIN[n % 3], bx, h + 1, z, 9.6, 2, d + 1.4); for (const e of [-1, 1]) put(G.box, M.white, bx - sd * 5.6, 1.3, z + e * d / 2.4, .15, 2.6, .15); }
     if (zone !== 'harare') put(G.box, n % 3 ? M.shirt : M.roof, bx - sd * 4.8, 2.6, z, 1.8, .15, d);
   }
@@ -124,7 +127,6 @@ function build(i) {
     const x = roadX(z);
     put(G.box, TAR, x + 20, .02, z, 20, .12, 7); put(G.box, M.white, x + 20, .1, z + 3.4, 11, .06, .18);
     if (k % 2 === 0) { put(G.box, M.roof, x + 28, 3.2, z, 4, .2, 6); put(G.box, M.white, x + 29.8, 1.6, z, .2, 3.2, .2); put(G.head, M.skin, x + 27.5, 1.6, z); put(G.box, M.shirt, x + 27.5, .8, z, .4, 1.1, .3); }
-    if (k % 3) { put(G.box, k % 2 ? M.white : M.shirt, x + 21, 1.2, z, 4.6, 1.8, 1.9); put(G.box, TAR, x + 21, 1.7, z, 4, .6, 1.95); }
   }
   for (let n = 0; n < (pass ? 0 : town ? 5 : zone === 'kopje' ? 34 : 70); n++) {
     const z = start + rnd(0, SIZE), x = roadX(z) + side() * (town ? rnd(55, 90) : rnd(15, 55)), k = rnd(.7, 1.25), leaf = n % 3 ? M.leaf : M.leaf2;
@@ -138,8 +140,8 @@ function build(i) {
   for (let n = 0; n < (pass ? 0 : 420); n++) { const z = start + rnd(0, SIZE), k = rnd(.6, 1.6); put(G.grass, M.grass, roadX(z) + side() * rnd(10, 34), .3 * k, z, k, k, k); }
   const wires = [];
   for (let z = start; z < start + SIZE; z += 30) {
-    put(G.pole, M.pole, roadX(z) - 13, 4, z); put(G.box, M.pole, roadX(z) - 13, 7.6, z, 1.8, .14, .14);
-    for (const w of [-.8, .8]) wires.push(roadX(z) - 13 + w, roadY(z) + 7.7, z, roadX(z + 30) - 13 + w, roadY(z + 30) + 7.7, z + 30);
+    put(G.pole, M.pole, roadX(z) - 11.8, 4, z); put(G.box, M.pole, roadX(z) - 11.8, 7.6, z, 1.8, .14, .14);
+    for (const w of [-.8, .8]) for (let k = 0; k < 5; k++) for (const t of [k / 5, (k + 1) / 5]) { const q = z + 30 * t; wires.push(roadX(q) - 11.8 + w, roadY(q) + 7.7 - 2.4 * t * (1 - t), q); }
   }
   const lines = new T.BufferGeometry(); lines.setAttribute('position', new T.Float32BufferAttribute(wires, 3));
   group.add(new T.LineSegments(lines, new T.LineBasicMaterial({ color: 0x222222 })));
