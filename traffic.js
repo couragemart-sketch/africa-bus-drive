@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { roadX, roadY, zoneAt, leg, END } from './route.js';
+import { ready, model, POOLS } from './assets.js';
 import { LANE, MEDIAN, ROUNDABOUT, bulge } from './mutare.js';
 const glass = new T.MeshPhongMaterial({ color: 0x1b3440 }), black = new T.MeshPhongMaterial({ color: 0x111111 });
 const cube = new T.BoxGeometry(1, 1, 1), tyre = new T.CylinderGeometry(.4, .4, .3, 10); tyre.rotateZ(Math.PI / 2);
@@ -7,19 +8,20 @@ const cube = new T.BoxGeometry(1, 1, 1), tyre = new T.CylinderGeometry(.4, .4, .
 const KINDS = {
   kombi: [5, [[1.9, 1.3, 5, 1.15, 0], [1.8, .5, .1, 2, 1.9, 1], [1.85, .6, 4.2, 2.1, -.3, 1], [1.9, .15, 4.3, 2.45, -.3]]],
   sedan: [4.3, [[1.85, .7, 4.3, .8, 0], [1.7, .55, 2.2, 1.4, -.2, 1], [1.72, .1, 1.7, 1.72, -.3]]],
+  pickup: [5.2, [[2.1, .8, 5.2, .9, 0], [1.9, .7, 2, 1.6, .4, 1]]],
   truck: [9, [[2.4, 2, 2.2, 1.8, 3.3], [2.42, .7, .1, 2.3, 4.4, 1], [2.5, 2.4, 6.4, 2.3, -1.2]]]
 };
 export function createTraffic(scene) {
-  const cars = Array.from({ length: 9 }, (_, i) => {
-    const kind = ['kombi', 'sedan', 'truck'][i % 3], [len, parts] = KINDS[kind], mesh = new T.Group();
+  const cars = Array.from({ length: 12 }, (_, i) => {
+    const kind = i < 9 ? ['kombi', 'sedan', 'truck'][i % 3] : 'pickup', [len, parts] = KINDS[kind], mesh = new T.Group();
     const paint = new T.MeshPhongMaterial({ color: [0xd35400, 0x2c3e50, 0xecf0f1, 0xc0392b, 0x2471a3][i % 5] });
     for (const [w, h, d, y, z, g] of parts) { const m = new T.Mesh(cube, g ? glass : paint); m.scale.set(w, h, d); m.position.set(0, y, z); mesh.add(m); }
     for (const x of [-.9, .9]) for (const z of [-len * .32, len * .32]) { const m = new T.Mesh(tyre, black); m.position.set(x, .4, z); mesh.add(m); }
     for (const x of [-.65, .65]) for (const [z, c] of [[len / 2 + .12, 0xfff2c0], [-len / 2 - .12, 0xc01818]]) { const l = new T.Mesh(cube, new T.MeshBasicMaterial({ color: c })); (mesh.userData.lamps ||= []).push([l, c]); l.scale.set(.4, .22, .08); l.position.set(x, .95, z); mesh.add(l); }
     for (const x of [-1.15, 1.15]) { const m = new T.Mesh(cube, black); m.scale.set(.18, .3, .12); m.position.set(x, kind === 'truck' ? 2.3 : 1.5, len * .3); mesh.add(m); }
     scene.add(mesh);
-    const dir = i < 5 ? 1 : -1;
-    return { mesh, len, dir, z: 140 + i * 130, cruise: kind === 'truck' ? 11 : 15 + (i * 3) % 7, lane: 0, want: 0, wait: 0, calm: 0, yaw: 0, roll: 0, steer: 0, off: (MEDIAN / 2 + LANE * 1.5) * dir };
+    const dir = (i < 9 ? i < 5 : i % 2) ? 1 : -1;
+    return { mesh, len, dir, z: 140 + i * 105, cruise: kind === 'truck' ? 11 : 15 + (i * 3) % 7, lane: 0, want: 0, wait: 0, calm: 0, yaw: 0, roll: 0, steer: 0, off: (MEDIAN / 2 + LANE * 1.5) * dir };
   });
   let clock = 0;
   // Traffic lights at the corridor junctions: 12 s green, 8 s red.
@@ -120,5 +122,12 @@ export function createTraffic(scene) {
     return hit;
   }
   update.cars = cars;
+  // Swap the placeholder pickups for the GLB models, keeping their lamps.
+  ready.then(() => cars.slice(9).forEach((c, n) => {
+    const body = model(POOLS.pickup[n]);
+    if (!body.children.length) return;
+    const lamps = c.mesh.userData.lamps.map(l => l[0]);
+    c.mesh.clear(); c.mesh.add(body, ...lamps);
+  }));
   return update;
 }

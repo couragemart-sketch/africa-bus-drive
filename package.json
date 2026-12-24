@@ -3,7 +3,7 @@
   "version": "9.0.0",
   "private": true,
   "scripts": {
-    "build": "mkdir -p src && (for f in mutare.js mutare-decor.js snow.js; do if [ -f $f ]; then mv $f src/; fi; done) && node make-route.js && esbuild src/main.js --bundle --minify --outfile=www/main.js && cp src/index.html www/ && mkdir -p www/assets/models && (cp *.glb www/assets/models/ || true) && (cp -r assets/. www/assets/ || true)"
+    "build": "mkdir -p src && (for f in mutare.js mutare-decor.js snow.js assets.js; do if [ -f $f ]; then mv $f src/; fi; done) && node make-route.js && esbuild src/main.js --bundle --minify --outfile=www/main.js && cp src/index.html www/ && mkdir -p www/assets/models && (cp *.glb www/assets/models/ || true) && (cp -r assets/. www/assets/ || true)"
   },
   "dependencies": {
     "@capacitor/android": "7.4.3",

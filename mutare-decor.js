@@ -5,7 +5,7 @@ import { ROUNDABOUT, DUAL_FROM } from './mutare.js';
 export const JUNCTIONS = [[580, 1], [1480, -1], [2040, 1], [2490, -1], [3380, 1], [3990, -1], [4700, 1], [4735, -1], [4820, 2], [4900, 2]];
 const basic = c => new T.MeshLambertMaterial({ color: c, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
 const PAINT = basic(0xe8e8de), KERB = basic(0xa9a9a2), RAIL = basic(0x8d949a), ROAD = basic(0x47494b);
-export function mutareDecor(start, size, { put, box, mat, sign, group }) {
+export function mutareDecor(start, size, { asset, put, box, mat, sign, group }) {
   const z = u => (leg ? END - u : u), inside = v => v >= start && v < start + size;
   const U = v => (leg ? END - v : v), gap = u => Math.abs(u - ROUNDABOUT) < 30 || JUNCTIONS.some(j => Math.abs(u - j[0]) < 9);
   const quads = (p, m) => { if (!p.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); group.add(new T.Mesh(g, m)); };
@@ -66,19 +66,10 @@ export function mutareDecor(start, size, { put, box, mat, sign, group }) {
       const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2), ROAD); m.position.set(x, y + .06, v); group.add(m);
       for (let d = 20; d < 82; d += 6) put(box, mat.white, x + s * d, .12, v, 3, .03, .18);
     }
-    for (const d of [30, 52, 74]) { // warehouses with loading bays and trucks
-      const a = x - left * d;
-      put(box, mat.white, a, 3, side, 17, 6, 13); put(box, mat.rock, a, 6.2, side, 18, .5, 14);
-      put(box, mat.tar, a, .02, v + (side - v) * .45, 16, .1, 4);
-      for (const k of [-4.5, 4.5]) put(box, mat.pole, a + k, 1.6, side - (side - v) * .52, 3.5, 3.2, .2);
-      put(box, mat.shirt, a, 1.5, v + (side - v) * .45, 6, 2.2, 2.4); put(box, mat.roof, a - left * 4, 1.2, v + (side - v) * .45, 1.8, 2.2, 2.4);
-    }
-    for (const d of [28, 41, 54, 67, 80]) { // houses inside perimeter walls, gate facing the street
-      const a = x + left * d, q = v + (side - v) * 1.15, near = q - (side - v) * .6;
-      put(box, mat.white, a, 1.4, q, 6.5, 2.8, 5.5); put(box, mat.shirt, a, 3.1, q, 7.4, .6, 6.4);
-      for (const e of [-4, 4]) { put(box, mat.rock, a + e, .7, q, .25, 1.4, 11.5); put(box, mat.rock, a + e * .65, .7, near, 2.8, 1.4, .25); }
-      put(box, mat.rock, a, .7, q + (side - v) * .45, 8, 1.4, .25); put(box, mat.tar, a, .03, v + (side - v) * .62, 2.6, .08, Math.abs(side - v) * .6);
-    }
+    const dir = leg ? 1 : -1;
+    [36, 70].forEach((d, n) => asset(n ? 'industrial_area_2' : 'industrial_area', x - left * d, v + dir * 22, dir > 0 ? Math.PI : 0, .45));
+    for (const d of [30, 52]) asset('white_pickup_3', x - left * d, v + dir * 8, Math.PI / 2);
+    [28, 41, 54, 67, 80].forEach((d, n) => asset(`house_${n + 1}`, x + left * d, v + dir * 14, dir > 0 ? Math.PI : 0, .62));
   }
   const signs = [[5250, 'A9 CBD'], [4950, 'MUTARE CBD 60'], [4750, 'A3 HARARE 80'], [4670, 'STEEP CLIMB'], [4560, 'SHARP BENDS'], [4470, 'FALLING ROCKS'], [4360, 'CHRISTMAS PASS'], [4320, 'STEEP DESCENT']];
   for (const [u, text] of signs) if (inside(z(u))) {

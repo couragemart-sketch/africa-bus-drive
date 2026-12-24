@@ -3,6 +3,7 @@ import { stops, roadX, roadY, END, leg, zoneAt, kmFromHarare, flyAt } from './ro
 import { mutareDecor, JUNCTIONS } from './mutare-decor.js';
 import { ROUNDABOUT } from './mutare.js';
 import './snow.js';
+import { MANIFEST, POOLS, ZONES, scatter, ready, loaded } from './assets.js';
 const SIZE = 300;
 const mat = c => new T.MeshLambertMaterial({ color: c, flatShading: true });
 const M = { trunk: mat(0x5a3d24), leaf: mat(0x4f6b2a), leaf2: mat(0x73802f), rock: mat(0x8d8175), grass: mat(0xb9a352), pole: mat(0x4a3b2c), white: mat(0xe8e8e0), roof: mat(0x0f6b45), skin: mat(0x6b4329), shirt: mat(0xb8402f), ground: mat(0x9a9250) };
@@ -69,8 +70,10 @@ const biome = (x, z) => { const u = leg ? END - z : z; tint.copy(DRY).lerp(GREEN
 const rgb = h => new T.Color(h).toArray(), FOREST = rgb(0x3f6430), SOIL = rgb(0x9c4a2a), LAWN = rgb(0x5c8a34);
 function build(i) {
   const group = new T.Group(), start = i * SIZE, lists = new Map(), o = new T.Object3D();
-  let seed = i * 97 + 13;
+  let seed = Math.abs(i * 97 + 13);
   const rnd = (a, b) => a + (seed = (seed * 16807) % 2147483647) / 2147483647 * (b - a);
+  const spots = [];
+  const asset = (id, x, z, turn, k) => spots.push([id, x, roadY(z) - (Math.abs(x - roadX(z)) > 11 ? flyAt(z) : 0), z, turn, k]);
   const circle = z => Math.abs((leg ? END - z : z) - ROUNDABOUT) < 28;
   const put = (geo, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
     if (circle(z) && [G.pole, G.trunk, G.leaf, G.grass, G.rock].includes(geo) && Math.abs(x - roadX(z)) < 80) return;
@@ -83,38 +86,50 @@ function build(i) {
   const house = (x, z, n, sx = 5, sz = 4, y = 0) => { if (!y) drive(x, z, sx / 2); put(G.box, WALLS[n % 4], x, y + 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, y + 3.5, z, sx + 1, 1.5, sz + 1); };
   const u0 = leg ? END - start - SIZE : start, pass = u0 < 4680 && u0 + SIZE > 4300;
   group.add(grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: 26 }, (_, n) => start + n * 12), (d, z) => [roadX(z) + d, roadY(z) - flyAt(z) + terr(roadX(z) + d, z) - .12, z, biome(d, z)], LAND), ribbon(start, 21, 0, gravel), ribbon(start, 17, .04, asphalt));
-  mutareDecor(start, SIZE, { put, box: G.box, mat: { ...M, tar: TAR }, sign, group });
+  mutareDecor(start, SIZE, { asset, put, box: G.box, mat: { ...M, tar: TAR }, sign, group });
   if (pass) for (let n = 0; n < 420; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (n % 2 ? 1 : -1) * rnd(14, 90), k = rnd(.7, 1.5); if (!leg && z > 4930 && z < 5140 && x > roadX(z)) continue; put(G.leaf, n % 3 ? M.leaf : RIDGE, x, terr(x, z) + 1.4 * k, z, k, k * .7, k); }
   if (pass) for (let n = 0; n < 26; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (leg ? 1 : -1) * rnd(55, 130); if (terr(x, z) < -6) house(x, z, n, 4, 5, terr(x, z)); }
   const side = () => (rnd(0, 1) < .5 ? -1 : 1);
   const zone = zoneAt(start + SIZE / 2), town = TOWN[zone];
-  // Towns: front rows of 2-4 shared-wall buildings, two backing rows, cross-streets and car parks.
-  if (town) for (let z0 = start + 2, b = 0; z0 < start + SIZE - 28; z0 += 36, b++) for (const sd of [-1, 1]) {
-    const units = 2 + Math.abs(b + i + (sd > 0)) % 3, tall = Math.min(town[1], zone === 'harare' ? 16 : 10);
-    const busy = (z, pad) => { const u = leg ? END - z : z; return Math.abs(u - ROUNDABOUT) < 45 + pad || JUNCTIONS.some(j => Math.abs(u - j[0]) < 9) || (sd > 0 && (stops.some(p => Math.abs(z - p.z) < 56 && (p.z < 100 || p.z > END - 100)) || (u > 5075 && u < 5150))); };
-    for (let k = 0; k < 4; k++) {
-      const z = z0 + k * 7 + 3.5;
-      if (busy(z, 0)) continue;
-      const schoolLot = sd < 0 && i % 2 === 0 && z > start + 92 && z < start + 158 && zone !== 'mutare' && zone !== 'harare';
-      const park = (b + i) % 3 === 0 && k < 2 && sd < 0;
-      if (k < units && !schoolLot && !park) {
-        const h = rnd(town[0], tall), x = roadX(z) + sd * 19;
-        put(G.box, WALLS[(k + b) & 3], x, h / 2, z, 8, h, 7.05); put(G.box, TIN[Math.abs(b + i) % 3], x, h + .2, z, 8.3, .4, 7.05);
-        put(G.box, k % 2 ? M.shirt : M.roof, x - sd * 4.6, 2.7, z, 1.4, .15, 6.4);
-        put(G.box, PAVE, roadX(z) + sd * 12.7, -.02, z, 5, .12, 7.3);
-      } else if (park) {
-        put(G.box, TAR, roadX(z) + sd * 17, -.02, z, 16, .12, 7.05);
-        for (const dx of [14, 19]) { put(G.box, (k + b) % 2 ? M.white : M.shirt, roadX(z) + sd * dx, .65, z, 3.6, .9, 1.8); put(G.box, TAR, roadX(z) + sd * dx, 1.35, z, 2, .6, 1.7); }
-      }
-      // Backing rows and courtyards close the gaps behind the street front.
-      for (const [d, r] of [[33, 0], [48, 1]]) if (!schoolLot) {
-        const h = rnd(3, tall * .8), x = roadX(z) + sd * d;
-        put(G.box, WALLS[(k + b + r + 1) & 3], x, h / 2, z, 9, h, 6.2); put(G.roof, TIN[(k + r) % 3], x, h + .8, z, 10, 1.6, 7);
-      }
-      put(G.box, PAVE, roadX(z) + sd * 40.5, -.05, z, 6, .08, 7.3);
+  // Towns: shared street fronts of 3-4 buildings, cross-streets, a second row, industrial yards, then a cheap skyline.
+  const mix = ZONES[zone];
+  if (mix) for (const sd of [-1, 1]) {
+    const turn = -sd * Math.PI / 2, u0z = z => (leg ? END - z : z);
+    const busy = z => { const u = u0z(z); return Math.abs(u - ROUNDABOUT) < 45 || JUNCTIONS.some(j => Math.abs(u - j[0]) < 9) || (sd > 0 && (stops.some(p => Math.abs(z - p.z) < 56 && (p.z < 100 || p.z > END - 100)) || (u > 5075 && u < 5150))); };
+    const school = z => sd < 0 && i % 2 === 0 && z > start + 90 && z < start + 160 && !['mutare', 'harare', 'nyazura', 'rusape'].includes(zone);
+    // Yards: Ruwa gets one on each side, other towns one per chunk, Mutare only on its outskirts.
+    const um = u0z(start + 210);
+    const hasYard = mix.industrial > 1 || (mix.industrial === 1 && (i + (sd > 0)) % 2 === 0) || (zone === 'mutare' && um > 4680 && um < 4900);
+    const y0 = start + 190, y1 = y0 + 40, yardOk = hasYard && !busy(y0) && !busy(y0 + 20) && !busy(y1);
+    if (yardOk) {
+      const id = POOLS.industrial[(i + (sd > 0)) % 3];
+      asset(id, roadX(y0 + 20) + sd * 29, y0 + 20, turn);
+      put(G.box, TAR, roadX(y0 + 20) + sd * 12.5, -.02, y0 + 20, 8, .12, 14);
+      for (const d of [-4, 3]) asset(POOLS.pickup[(i + d + 6) % 3], roadX(y0 + 20 + d) + sd * 13, y0 + 20 + d, turn);
     }
-    const gz = z0 + 32;
-    if (!busy(gz, 0) && flyAt(gz) < .3) put(G.box, TAR, roadX(gz) + sd * 34.7, 0, gz, 52, .08, 6);
+    for (const [row, x0, share] of [[0, 14, mix.front], [1, 34, mix.back]]) {
+      let z = start + 2, count = 0, block = 3 + Math.floor(rnd(0, 2));
+      while (z < start + SIZE - 6) {
+        const pool = rnd(0, 1) < share ? POOLS.office : POOLS.house, id = pool[Math.floor(rnd(0, pool.length - .01))], a = MANIFEST[id];
+        const w = a.w * a.s, zc = z + w / 2, x = roadX(zc) + sd * (x0 + a.d * a.s / 2);
+        if (zc + w / 2 > start + SIZE) break;
+        if (!busy(zc) && !busy(z + 1) && !busy(z + w - 1) && !school(zc) && !(yardOk && z + w > y0 - 2 && z < y1 + 2)) {
+          asset(id, x, zc, turn);
+          if (!row) put(G.box, PAVE, roadX(zc) + sd * 12.4, -.02, zc, 4.4, .12, w + .4);
+        }
+        z += w + .2;
+        if (++count === block) {
+          const gz = z + 4;
+          if (!row && gz < start + SIZE && !busy(gz) && flyAt(gz) < .3 && !(yardOk && gz > y0 - 6 && gz < y1 + 6)) put(G.box, TAR, roadX(gz) + sd * 31, 0, gz, 45, .08, 6);
+          z += 8; count = 0; block = 3 + Math.floor(rnd(0, 2));
+        }
+      }
+    }
+    for (let z = start + 6; z < start + SIZE; z += 11) if (!school(z)) {
+      const h = rnd(3, 8), x = roadX(z) + sd * 58;
+      put(G.box, WALLS[Math.floor(rnd(0, 3.9))], x, h / 2, z, 9, h, 8); put(G.roof, TIN[Math.floor(rnd(0, 2.9))], x, h + .8, z, 10, 1.6, 9);
+      put(G.box, PAVE, roadX(z) + sd * 30, -.05, z, 4, .08, 11);
+    }
   }
   // A3 roadside stops for the long haul.
   for (const [u, name, kind] of [[1150, 'WEIGHBRIDGE', 0], [2800, 'FUEL & REST STOP', 1], [4050, 'TOLL PLAZA AHEAD', 0]]) {
@@ -131,7 +146,6 @@ function build(i) {
   if (zone === 'marondera') { const z = start + 150, x = roadX(z) - 15; put(G.box, M.shirt, x, 4.2, z, 9, .5, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2, z + d, .35, 4, .35); put(G.box, M.roof, x, .8, z + d / 2, .8, 1.6, .5); } }
   
   if (['ruwa', 'marondera', 'macheke', 'headlands', 'rusape', 'nyazura'].includes(zone)) {
-    for (let n = 0; n < 24; n++) house(roadX(start + 12 + (n >> 1) % 12 * 11) + (n % 2 ? 1 : -1) * (60 + n % 3 * 9), start + 12 + (n >> 1) % 12 * 22, n);
     if (i % 2 === 0) {
       const z = start + 120, x = roadX(z) - 30;
       for (let n = 0; n < 3; n++) house(x - n * 9, z + n * 4, 3, 6, 18);
@@ -139,7 +153,7 @@ function build(i) {
       const m = sign(`${zone.toUpperCase()} SCHOOL`); m.position.set(roadX(z - 20) - 13, roadY(z - 20) + 2.6, z - 20); group.add(m);
     }
   }
-  if (['ruwa', 'marondera', 'wood', 'headlands'].includes(zone)) for (let r = 0; r < 4; r++) for (let z = start + 180; z < start + 290; z += 7) {
+  if (zone === 'wood') for (let r = 0; r < 4; r++) for (let z = start + 180; z < start + 290; z += 7) {
     const x = roadX(z) + (i % 2 ? 1 : -1) * (21 + r * 5); put(G.pole, BARK, x, 5, z, 1.2, 1.25, 1.2); put(G.leaf, GUM, x, 11, z, .55, 1.3, .55);
   }
   if (!leg && start <= 5110 && start + SIZE > 5110) {
@@ -193,6 +207,7 @@ function build(i) {
     const m = sign(name); m.position.set(roadX(z), roadY(z) + 6.5, z); group.add(m);
   }
   for (const [geo, material, list] of lists.values()) { const im = new T.InstancedMesh(geo, material, list.length); list.forEach((m, n) => im.setMatrixAt(n, m)); group.add(im); }
+  if (spots.length) { const { near, far } = scatter(spots); group.add(near, far); group.userData = { near, far, z: start + SIZE / 2 }; }
   return group;
 }
 export function createWorld(scene) {
@@ -206,10 +221,12 @@ export function createWorld(scene) {
     });
   };
   const update = z => {
+    for (const { userData: d } of live.values()) if (d.near) { d.near.visible = loaded && Math.abs(d.z - z) < 330; d.far.visible = !d.near.visible; }
     const now = Math.floor(z / SIZE), want = [now - 1, now, now + 1, now + 2];
     for (const i of [...live.keys()]) if (!want.includes(i)) drop(i);
     for (const i of want) if (!live.has(i)) { const g = build(i); scene.add(g); live.set(i, g); break; }
   };
+  ready.then(() => [...live.keys()].forEach(drop)); // rebuild once the models arrive
   update.clear = () => [...live.keys()].forEach(drop);
   return update;
 }
