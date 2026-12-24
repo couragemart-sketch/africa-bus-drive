@@ -85,16 +85,23 @@ function lighten(gltf) {
   });
   const wheels = WHEELS.map((n) => model.getObjectByName(n)).filter(Boolean);
   merge(model, new Set(wheels), (o) => interior.has(o));
-  const far = new T.Group(), paint = new T.Mesh(new T.BoxGeometry(size.x * 0.96, size.y * 0.7, size.z * 0.9), new T.MeshBasicMaterial({ color: 0xd8dcd8 }));
-  paint.position.set((whole.min.x + whole.max.x) / 2, whole.min.y + size.y * 0.57, 0);
-  far.add(paint);
+  // Distant proxy: bevelled bus profile, window band, windscreens and wheels.
+  const far = new T.Group(), L = size.x, H = size.y, W = size.z * 0.94;
+  const side = new T.Shape([[-L / 2, H * 0.14], [L / 2, H * 0.14], [L / 2, H * 0.86], [L / 2 - 0.45, H], [-L / 2 + 0.6, H], [-L / 2, H * 0.84]].map((p) => new T.Vector2(...p)));
+  const shell = new T.Mesh(new T.ExtrudeGeometry(side, { depth: W, bevelEnabled: false }).translate(0, 0, -W / 2), new T.MeshBasicMaterial({ color: 0xd8dcd8 }));
+  const dim = new T.MeshBasicMaterial({ color: 0x14232c });
+  const part = (w, h, d, x, y) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), dim); m.position.set(x, y, 0); m.userData.keep = true; far.add(m); };
+  part(L * 0.86, H * 0.24, W + 0.04, 0, H * 0.66); part(L + 0.04, H * 0.3, W * 0.88, 0, H * 0.62);
+  for (const x of [-L * 0.32, L * 0.32]) part(0.9, 0.7, W + 0.06, x, H * 0.13);
+  far.add(shell);
+  far.position.x = (whole.min.x + whole.max.x) / 2;
   const lod = new T.LOD();
   lod.addLevel(stand(model), 0);
   const farHolder = new T.Group();
   farHolder.add(far);
+  farHolder.rotation.y = 0;
   far.rotation.y = Math.PI / 2;
-  far.position.y = -whole.min.y;
-  lod.addLevel(farHolder, 90);
+    lod.addLevel(farHolder, 150);
   return { lod, len: size.x };
 }
 
@@ -112,7 +119,7 @@ const LIVERIES = [
 ];
 
 // Repaint only the pale, colourless pixels (the bodywork), so glass, lamps and trim stay as they are.
-function repaint(texture, paint) {
+function repaint(texture, paint, dark) {
   const c = document.createElement('canvas'), src = texture.image;
   c.width = src.width;
   c.height = src.height;
@@ -122,6 +129,7 @@ function repaint(texture, paint) {
   for (let i = 0; i < d.length; i += 4) {
     const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]);
     if (hi > 110 && hi - lo < 40) for (let k = 0; k < 3; k++) d[i + k] = (rgb[k] * d[i + k]) / 235;
+    else if (dark && hi > 12 && hi < 80 && hi - lo < 28) for (let k = 0; k < 3; k++) d[i + k] = Math.min(255, rgb[k] * (0.72 + hi / 170));
   }
   g.putImageData(img, 0, 0);
   const out = texture.clone();
@@ -148,14 +156,14 @@ function board(to, no, len) {
   return pair;
 }
 
-function dress(lod, [paint, accent, design], len, half) {
+function dress(lod, [paint, accent, design], len, half, dark) {
   const mats = new Map(), near = lod.levels[0].object;
   near.traverse((o) => {
     if (!o.isMesh) return;
     for (let p = o; p; p = p.parent) if (WHEELS.includes(p.name)) return;
     if (!mats.has(o.material)) {
       const m = o.material.clone();
-      if (m.map) m.map = repaint(m.map, paint);
+      if (m.map) m.map = repaint(m.map, paint, len > 10 && dark);
       else if (m.color.r > 0.4) m.color.set(paint);
       mats.set(o.material, m);
     }
@@ -169,7 +177,7 @@ function dress(lod, [paint, accent, design], len, half) {
       near.add(m);
     }
   lod.levels[1].object.traverse((o) => {
-    if (o.isMesh) {
+    if (o.isMesh && !o.userData.keep) {
       o.material = o.material.clone();
       o.material.color.set(paint);
     }
@@ -279,7 +287,7 @@ export function createModels({ scene, bus, fleet, traffic, onReady }) {
       for (let n = 0; n < 12; n++) {
         const id = ids[n % 6], { light } = loaded[id], lod = light.lod.clone(true);
         lod.traverse((o) => { if (o.isMesh) o.material = o.material.clone(); });
-        dress(lod, LIVERIES[(n * 4 + 6) % LIVERIES.length], light.len, 1.25);
+        dress(lod, LIVERIES[(n * 4 + 6) % LIVERIES.length], light.len, 1.25, id === 'flagship');
         lod.rotation.y = Math.PI / 2; scene.add(lod); parked.push(lod);
       }
     }
@@ -324,7 +332,7 @@ export function createModels({ scene, bus, fleet, traffic, onReady }) {
             c.mesh.add(lod, ...keep);
             c.len = loaded[id].light.len;
             const wheel = gltf.scene.getObjectByName('Wheel_FL') || gltf.scene.getObjectByName('Wheel_FR');
-            dress(lod, LIVERIES[[0, 1, 3, 4, 6, 2, 2, 6, 7][i]], c.len, (wheel ? Math.abs(wheel.position.z) : 0.9) + 0.17);
+            dress(lod, LIVERIES[[0, 1, 3, 4, 6, 2, 2, 6, 7][i]], c.len, (wheel ? Math.abs(wheel.position.z) : 0.9) + 0.17, kind === 'flagship');
             lod.levels[0].object.add(board(['HARARE', 'MUTARE', 'RUSAPE'][i % 3], 101 + i * 7, c.len));
             keep.forEach((l) => (l.position.z = Math.sign(l.position.z) * (c.len / 2 + 0.03)));
             c.wheels = [];

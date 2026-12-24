@@ -2,6 +2,7 @@ import * as T from 'three';
 import { stops, roadX, roadY, END, leg, zoneAt, kmFromHarare, flyAt } from './route.js';
 import { mutareDecor, JUNCTIONS } from './mutare-decor.js';
 import { ROUNDABOUT } from './mutare.js';
+import './snow.js';
 const SIZE = 300;
 const mat = c => new T.MeshLambertMaterial({ color: c, flatShading: true });
 const M = { trunk: mat(0x5a3d24), leaf: mat(0x4f6b2a), leaf2: mat(0x73802f), rock: mat(0x8d8175), grass: mat(0xb9a352), pole: mat(0x4a3b2c), white: mat(0xe8e8e0), roof: mat(0x0f6b45), skin: mat(0x6b4329), shirt: mat(0xb8402f), ground: mat(0x9a9250) };
@@ -27,6 +28,7 @@ const asphalt = texture('#46484a', g => {
   g.fillStyle = '#e8e8de'; g.fillRect(9, 0, 4, 256); g.fillRect(243, 0, 4, 256);
   for (let y = 0; y < 256; y += 16) { g.fillRect(2, y, 5, 6); g.fillRect(249, y, 5, 6); }
 });
+asphalt.userData.road = true;
 const gravel = texture('#9c5a36');
 function ribbon(start, width, lift, material, ground) {
   const p = [], uv = [], n = [];
@@ -42,7 +44,7 @@ function ribbon(start, width, lift, material, ground) {
 function sign(text) {
   const c = document.createElement('canvas'); c.width = 384; c.height = 96;
   const g = c.getContext('2d'); g.fillStyle = '#0b5c38'; g.fillRect(0, 0, 384, 96); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(6, 6, 372, 84);
-  g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.fillText(text, 192, 60);
+  g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.fillText(text, 192, 60, 350);
   const m = new T.Mesh(new T.PlaneGeometry(6, 1.5), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c) })); m.rotation.y = Math.PI; return m;
 }
 const clamp = v => Math.min(1, Math.max(0, v));
@@ -60,7 +62,6 @@ function grid(xs, zs, point, material) {
 }
 const BRIGHT = new T.MeshLambertMaterial({ color: 0x8fd14f, emissive: 0x223a0c });
 const LAND = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-export const setSnow = on => { LAND.emissive.setHex(on ? 0x9aa0a6 : 0); asphalt.emissive.setHex(on ? 0x30343a : 0); TIN.forEach(m => m.emissive.setHex(on ? 0x777c82 : 0)); };
 const sm = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const DRY = new T.Color(0x97914c), GREEN = new T.Color(0x3f6430), OLIVE = new T.Color(0x6d7c38), tint = new T.Color();
 // One ground palette blended along the route, with scrub mottling.
@@ -78,7 +79,7 @@ function build(i) {
     if (!lists.has(key)) lists.set(key, [geo, material, []]);
     lists.get(key)[2].push(o.matrix.clone());
   };
-  const drive = (bx, z, edge) => { const d = bx - roadX(z), len = Math.abs(d) - 9 - edge; if (len > .5 && flyAt(z) < .3) put(G.box, TAR, roadX(z) + Math.sign(d) * (9 + len / 2), .0, z, len, .06, 3.2); };
+  const drive = (bx, z, edge) => { const d = bx - roadX(z), len = Math.abs(d) - 9 - edge; if (len > .5 && len < 16 && flyAt(z) < .3) put(G.box, TAR, roadX(z) + Math.sign(d) * (9 + len / 2), .0, z, len, .06, 3.2); };
   const house = (x, z, n, sx = 5, sz = 4, y = 0) => { if (!y) drive(x, z, sx / 2); put(G.box, WALLS[n % 4], x, y + 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, y + 3.5, z, sx + 1, 1.5, sz + 1); };
   const u0 = leg ? END - start - SIZE : start, pass = u0 < 4680 && u0 + SIZE > 4300;
   group.add(grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: 26 }, (_, n) => start + n * 12), (d, z) => [roadX(z) + d, roadY(z) - flyAt(z) + terr(roadX(z) + d, z) - .12, z, biome(d, z)], LAND), ribbon(start, 21, 0, gravel), ribbon(start, 17, .04, asphalt));
@@ -87,32 +88,50 @@ function build(i) {
   if (pass) for (let n = 0; n < 26; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (leg ? 1 : -1) * rnd(55, 130); if (terr(x, z) < -6) house(x, z, n, 4, 5, terr(x, z)); }
   const side = () => (rnd(0, 1) < .5 ? -1 : 1);
   const zone = zoneAt(start + SIZE / 2), town = TOWN[zone];
-  for (let n = 0; n < (zone === 'mutare' ? 0 : town?.[2] || 0); n++) {
-    const z = start + rnd(0, SIZE), sd = n % 2 ? 1 : -1, h = rnd(town[0], town[1]), d = rnd(6, 13), bx = roadX(z) + sd * (sd > 0 && (zone === 'harare' || zone === 'mutare') ? rnd(36, 60) : rnd(19, 38));
-    put(G.box, WALLS[n % 4], bx, h / 2, z, 8, h, d); drive(bx, z, 4); if (zone === 'harare') put(G.box, M.pole, bx, h + .2, z, 8.4, .4, d + .4);
-    else { put(G.roof, TIN[n % 3], bx, h + 1, z, 9.6, 2, d + 1.4); for (const e of [-1, 1]) put(G.box, M.white, bx - sd * 5.6, 1.3, z + e * d / 2.4, .15, 2.6, .15); }
-    if (zone !== 'harare') put(G.box, n % 3 ? M.shirt : M.roof, bx - sd * 4.8, 2.6, z, 1.8, .15, d);
-  }
-  // CBD: shared-wall rows of 2-4 shops, pavements to the kerb, cross-streets between rows.
-  if (zone === 'mutare') for (let z0 = start + 2, b = 0; z0 < start + SIZE - 28; z0 += 36, b++) for (const sd of [-1, 1]) {
-    const units = 2 + Math.abs(b + i + (sd > 0)) % 3;
-    for (let k = 0; k < units; k++) {
-      const z = z0 + k * 7 + 3.5, u = leg ? END - z : z;
-      if (Math.abs(u - ROUNDABOUT) < 45 || JUNCTIONS.some(j => Math.abs(u - j[0]) < 10) || (sd > 0 && u > 5075 && u < 5150)) continue;
-      const h = rnd(4, 10), x = roadX(z) + sd * 19;
-      put(G.box, WALLS[(k + b) % 4], x, h / 2, z, 8, h, 7.05); put(G.box, TIN[Math.abs(b + i) % 3], x, h + .2, z, 8.3, .4, 7.05);
-      put(G.box, k % 2 ? M.shirt : M.roof, x - sd * 4.6, 2.7, z, 1.4, .15, 6.4);
-      put(G.box, PAVE, roadX(z) + sd * 12.7, -.02, z, 5, .12, 7.3);
+  // Towns: front rows of 2-4 shared-wall buildings, two backing rows, cross-streets and car parks.
+  if (town) for (let z0 = start + 2, b = 0; z0 < start + SIZE - 28; z0 += 36, b++) for (const sd of [-1, 1]) {
+    const units = 2 + Math.abs(b + i + (sd > 0)) % 3, tall = Math.min(town[1], zone === 'harare' ? 16 : 10);
+    const busy = (z, pad) => { const u = leg ? END - z : z; return Math.abs(u - ROUNDABOUT) < 45 + pad || JUNCTIONS.some(j => Math.abs(u - j[0]) < 9) || (sd > 0 && (stops.some(p => Math.abs(z - p.z) < 56 && (p.z < 100 || p.z > END - 100)) || (u > 5075 && u < 5150))); };
+    for (let k = 0; k < 4; k++) {
+      const z = z0 + k * 7 + 3.5;
+      if (busy(z, 0)) continue;
+      const schoolLot = sd < 0 && i % 2 === 0 && z > start + 92 && z < start + 158 && zone !== 'mutare' && zone !== 'harare';
+      const park = (b + i) % 3 === 0 && k < 2 && sd < 0;
+      if (k < units && !schoolLot && !park) {
+        const h = rnd(town[0], tall), x = roadX(z) + sd * 19;
+        put(G.box, WALLS[(k + b) & 3], x, h / 2, z, 8, h, 7.05); put(G.box, TIN[Math.abs(b + i) % 3], x, h + .2, z, 8.3, .4, 7.05);
+        put(G.box, k % 2 ? M.shirt : M.roof, x - sd * 4.6, 2.7, z, 1.4, .15, 6.4);
+        put(G.box, PAVE, roadX(z) + sd * 12.7, -.02, z, 5, .12, 7.3);
+      } else if (park) {
+        put(G.box, TAR, roadX(z) + sd * 17, -.02, z, 16, .12, 7.05);
+        for (const dx of [14, 19]) { put(G.box, (k + b) % 2 ? M.white : M.shirt, roadX(z) + sd * dx, .65, z, 3.6, .9, 1.8); put(G.box, TAR, roadX(z) + sd * dx, 1.35, z, 2, .6, 1.7); }
+      }
+      // Backing rows and courtyards close the gaps behind the street front.
+      for (const [d, r] of [[33, 0], [48, 1]]) if (!schoolLot) {
+        const h = rnd(3, tall * .8), x = roadX(z) + sd * d;
+        put(G.box, WALLS[(k + b + r + 1) & 3], x, h / 2, z, 9, h, 6.2); put(G.roof, TIN[(k + r) % 3], x, h + .8, z, 10, 1.6, 7);
+      }
+      put(G.box, PAVE, roadX(z) + sd * 40.5, -.05, z, 6, .08, 7.3);
     }
-    const gz = z0 + (units * 7 + 36) / 2, gu = leg ? END - gz : gz;
-    if (units < 4 && Math.abs(gu - ROUNDABOUT) > 45 && flyAt(gz) < .3) put(G.box, TAR, roadX(gz) + sd * 19.5, 0, gz, 22, .08, 6);
+    const gz = z0 + 32;
+    if (!busy(gz, 0) && flyAt(gz) < .3) put(G.box, TAR, roadX(gz) + sd * 34.7, 0, gz, 52, .08, 6);
+  }
+  // A3 roadside stops for the long haul.
+  for (const [u, name, kind] of [[1150, 'WEIGHBRIDGE', 0], [2800, 'FUEL & REST STOP', 1], [4050, 'TOLL PLAZA AHEAD', 0]]) {
+    const z = leg ? END - u : u;
+    if (z < start || z >= start + SIZE) continue;
+    const x = roadX(z) + 20, m = sign(name); m.position.set(roadX(z - 25) + 12, roadY(z - 25) + 3, z - 25); group.add(m); put(G.box, M.pole, roadX(z - 25) + 12, 1.5, z - 24.7, .2, 3, .2);
+    put(G.box, TAR, x - 1, -.02, z, 21, .12, 34);
+    house(x + 14, z, 1, 6, 12);
+    if (kind) { put(G.box, M.shirt, x, 4.3, z, 8, .4, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2.1, z + d, .35, 4.2, .35); put(G.box, M.white, x, .8, z + d * .6, .8, 1.6, .5); } }
+    else for (const d of [-6, 6]) { put(G.box, M.pole, x - 3, .1, z + d, 4, .25, 7); put(G.box, M.shirt, x, 1.2, z + d, .3, 2.4, .3); put(G.box, M.white, x - 3, 2.4, z + d, 6, .2, .25); }
   }
   if (town) for (let z = start; z < start + SIZE; z += 40) for (const sd of [-1, 1]) { put(G.pole, M.pole, roadX(z) + sd * 10, 3, z, .7, .75, .7); put(G.box, M.white, roadX(z) + sd * 9.2, 6, z, 1.6, .15, .4); }
   if (zone === 'ruwa' || zone === 'rusape') for (let z = start + 20; z < start + SIZE; z += 28) { const x = roadX(z) - 12; put(G.box, M.trunk, x, .5, z, 1.4, 1, 2.6); put(G.box, z % 56 < 28 ? M.shirt : M.white, x, 2.3, z, 2.4, .12, 3.2); put(G.head, M.skin, x - 1, 1.5, z); put(G.box, M.roof, x - 1, .8, z, .4, 1.1, .3); }
   if (zone === 'marondera') { const z = start + 150, x = roadX(z) - 15; put(G.box, M.shirt, x, 4.2, z, 9, .5, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2, z + d, .35, 4, .35); put(G.box, M.roof, x, .8, z + d / 2, .8, 1.6, .5); } }
   
   if (['ruwa', 'marondera', 'macheke', 'headlands', 'rusape', 'nyazura'].includes(zone)) {
-    for (let n = 0; n < 24; n++) house(roadX(start + 12 + (n >> 1) % 12 * 11) + (n % 2 ? 1 : -1) * (52 + n % 3 * 9), start + 12 + (n >> 1) % 12 * 22, n);
+    for (let n = 0; n < 24; n++) house(roadX(start + 12 + (n >> 1) % 12 * 11) + (n % 2 ? 1 : -1) * (60 + n % 3 * 9), start + 12 + (n >> 1) % 12 * 22, n);
     if (i % 2 === 0) {
       const z = start + 120, x = roadX(z) - 30;
       for (let n = 0; n < 3; n++) house(x - n * 9, z + n * 4, 3, 6, 18);
@@ -158,7 +177,7 @@ function build(i) {
   }
   const lines = new T.BufferGeometry(); lines.setAttribute('position', new T.Float32BufferAttribute(wires, 3));
   group.add(new T.LineSegments(lines, new T.LineBasicMaterial({ color: 0x222222 })));
-  const place = (text, z, y = 3) => { const m = sign(text); m.position.set(roadX(z) + 12, roadY(z) + y, z); group.add(m); put(G.box, M.pole, roadX(z) + 12, y / 2, z + .1, .2, y, .2); };
+  const place = (text, z, y = 3) => { const m = sign(text); m.position.set(roadX(z) + 12, roadY(z) + y, z); group.add(m); put(G.box, M.pole, roadX(z) + 12, y / 2, z + .3, .2, y, .2); };
   const inside = z => z >= start && z < start + SIZE, last = stops[stops.length - 1];
   for (let z = 300; z < END - 200; z += 700) if (inside(z)) { const k = Math.round(kmFromHarare(leg ? END - z : z)); place(`Mutare ${263 - k} · Harare ${k} km`, z); }
   for (const s of stops) if (inside(s.z)) {

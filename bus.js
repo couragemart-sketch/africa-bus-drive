@@ -112,9 +112,9 @@ export function createBus(scene) {
     mesh.position.set(s.x, 0, s.z); mesh.rotation.y = s.h;
     s.air = air;
     const accel = dt ? (s.v - old) / dt : 0;
-    pv += ((-accel * .007 - pitch) * 45 - pv * 7) * dt; pitch += pv * dt;
+    pv += ((-accel * .012 - pitch) * 45 - pv * 7) * dt; pitch += pv * dt;
     rv += ((yaw * s.v * .012 * (p.h / 2.38) ** 2 - roll) * (30 - p.len) - rv * (4 + p.len / 5)) * dt; roll += rv * dt;
-    sprung.rotation.set(pitch, 0, roll); sprung.position.y = Math.sin(s.z * 1.7) * Math.min(Math.abs(s.v), 20) * .0006;
+    sprung.rotation.set(pitch, 0, roll); sprung.position.y = Math.sin(s.z * 1.7) * Math.min(Math.abs(s.v), 20) * .0006 + Math.sin(performance.now() * .085) * .006 * Math.max(0, 1 - Math.abs(s.v) / 6);
     for (const w of wheels) { w.spin.rotation.x += s.v * dt / .38; if (w.front) w.pivot.rotation.y = s.steer; }
     spoke.rotation.z = rim.rotation.z = -s.steer * 4;
     clock = (clock + dt) % .7; const on = clock < .35, active = s.hazard || s.signal !== 0;

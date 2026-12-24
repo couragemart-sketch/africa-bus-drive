@@ -29,7 +29,8 @@ export function createTraffic(scene) {
     for (const x of [-9.6, 9.6]) { const p = new T.Mesh(cube, black); p.scale.set(.2, 4, .2); p.position.set(x, 2, Math.sign(x) * -5); const l = new T.Mesh(cube, bulb); l.scale.set(.6, .6, .6); l.position.set(x, 4.2, p.position.z); g.add(p, l); }
     scene.add(g); return { g, bulb }; });
   // Keep left: lane 0 is the outer (slow) lane, lane 1 the inner passing lane beside the median.
-  const laneX = (c, lane) => c.dir * (MEDIAN / 2 + LANE * (lane ? .5 : 1.5) + 6 * bulge(leg ? END - c.z : c.z));
+  const ring = c => c.dir * 6 * bulge(leg ? END - c.z : c.z);
+  const laneX = (c, lane) => c.dir * (MEDIAN / 2 + LANE * (lane ? .5 : 1.5)) + ring(c);
   // Nearest vehicle ahead and behind in a lane, measured bumper to bumper.
   function scan(c, x, bus) {
     let ahead = 1e3, behind = 1e3, lead = 0;
@@ -64,21 +65,27 @@ export function createTraffic(scene) {
         if (there.ahead > 5 && there.behind > 8) { c.lane = c.want; c.calm = 0; } else if (c.wait < -3) c.want = c.lane;
       }
       if (!c.stop && c.len < 6 && Math.abs(c.z - bus.z) > 220 && Math.random() < dt * .006) c.stop = 14;
-      let target = laneX(c, c.lane);
+      let target = laneX(c, c.lane) - ring(c);
       if (c.stop > 0) { c.stop = Math.max(0, c.stop - dt); v = 0; target = 8.4 * c.dir; }
       if (clock % 20 > 12) for (const m of marks) { const d = ((leg ? END - m : m) - c.z) * c.dir - 7 - c.len / 2; if (d > -1 && d < 40) v = Math.min(v, Math.max(0, d * .5)); }
       // Queue behind whatever is in the lane we occupy.
       const own = scan(c, c.off, bus);
       if (own.ahead < 35) v = Math.min(v, Math.max(0, own.lead + (own.ahead - 7) * .6));
-      c.speed = c.speed ?? v; c.speed += Math.max(-8 * dt, Math.min(2.2 * dt, v - c.speed)); c.speed = Math.max(0, c.speed);
-      const before = c.off, move = Math.min(2.4, .4 + c.speed * .2) * dt;
-      c.off += Math.max(-move, Math.min(move, (target - c.off) * Math.min(1, dt * 2)));
+      // Accident avoidance: player coming the wrong way or cutting across. Brake hard, take the shoulder.
+      const closing = (c.speed || 0) - bus.v * Math.cos(bus.h) * c.dir, ahead = (bus.z - c.z) * c.dir;
+      const danger = ahead > 0 && ahead < 12 + closing * 3 && closing > 1 && bus.v * Math.cos(bus.h) * c.dir < -1 && Math.abs(bus.x - roadX(bus.z) - laneX(c, c.lane)) < 3.4;
+      c.evade = danger ? 2.5 : Math.max(0, (c.evade || 0) - dt);
+      if (c.evade) { v = Math.min(v, ahead < 30 && ahead > 0 ? 4 : 7); target = 12 * c.dir; }
+      c.speed = c.speed ?? v; c.speed += Math.max((c.evade ? -12 : -8) * dt, Math.min(2.2 * dt, v - c.speed)); c.speed = Math.max(0, c.speed);
+      const before = c.off, move = (c.evade ? 5 : Math.min(2.4, .4 + c.speed * .3)) * dt;
+      c.base = (c.base ?? target) + Math.max(-move, Math.min(move, (target - (c.base ?? target)) * Math.min(1, dt * (c.evade ? 6 : 2))));
+      c.off = c.base + ring(c);
       const slope = (roadX(c.z + 1) - roadX(c.z - 1)) / 2, ds = Math.min(c.speed * dt / Math.hypot(1, slope), Math.max(0, own.ahead - .8));
       c.z += ds * c.dir;
       // Recycle out of view, never on top of another vehicle.
       if (c.z < bus.z - 260 || c.z > bus.z + 800) {
         const z = c.z < bus.z ? bus.z + 320 + Math.random() * 350 : bus.z - 200;
-        if (!cars.some(o => o !== c && o.dir === c.dir && Math.abs(o.z - z) < 30)) { c.z = z; c.lane = c.want = 0; c.stop = 0; c.off = laneX(c, 0); c.speed = c.cruise * .7; c.fresh = true; }
+        if (!cars.some(o => o !== c && o.dir === c.dir && Math.abs(o.z - z) < 30)) { c.z = z; c.lane = c.want = 0; c.stop = 0; c.base = laneX(c, 0) - ring(c); c.off = laneX(c, 0); c.speed = c.cruise * .7; c.fresh = true; }
       }
       // Damped heading with look-ahead, plus body roll and front-wheel steering.
       const a = c.z - c.len * .35, b = c.z + c.len * .35, drift = ds > .001 ? Math.max(-.25, Math.min(.25, (c.off - before) / ds)) : 0;
@@ -91,8 +98,8 @@ export function createTraffic(scene) {
       const x = roadX(c.z) + c.off, grade = (roadY(c.z + 2) - roadY(c.z - 2)) / 4;
       c.mesh.position.set(x, roadY(c.z), c.z);
       c.mesh.rotation.set(-grade * c.dir, c.yaw, c.roll, 'YXZ');
-      const signal = c.want !== c.lane ? (c.want ? -1 : 1) : 0, blink = clock % .8 < .4;
-      for (const [l, col] of c.mesh.userData.lamps) l.material.color.setHex(blink && (c.stop || signal && Math.sign(l.position.x) === signal) ? 0xffa000 : col === 0xc01818 ? (v < c.speed - .5 || c.speed < 1 ? 0xff3030 : 0x7a1010) : col);
+      const signal = c.want !== c.lane ? (c.want ? -1 : 1) : Math.abs(u - ROUNDABOUT) < 24 ? 1 : 0, blink = clock % .8 < .4;
+      for (const [l, col] of c.mesh.userData.lamps) l.material.color.setHex(blink && (c.stop || c.evade || signal && Math.sign(l.position.x) === signal) ? 0xffa000 : col === 0xc01818 ? (v < c.speed - .5 || c.speed < 1 ? 0xff3030 : 0x7a1010) : col);
       // Solid contact with the player's bus.
       const reach = (c.len + bus.len) / 2, dz = bus.z - c.z, dx = bus.x - x;
       if (Math.abs(dz) < reach && Math.abs(dx) < 2.4) {

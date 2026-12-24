@@ -32,8 +32,8 @@ export function mutareDecor(start, size, { put, box, mat, sign, group }) {
     const v = z(u); if (!inside(v)) continue;
     const x = roadX(v), y = roadY(v) + .06;
     for (const s of sides === 2 ? [1, -1] : [sides * (leg ? -1 : 1)]) {
-      const sh = new T.Shape().moveTo(8.4, -10).quadraticCurveTo(8.4, -4, 15, -4).lineTo(40, -4).lineTo(40, 4).lineTo(15, 4).quadraticCurveTo(8.4, 4, 8.4, 10);
-      const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2).scale(s, 1, 1), ROAD); m.position.set(x, y, v); group.add(m);
+      const sh = new T.Shape().moveTo(8.4 * s, -10).quadraticCurveTo(8.4 * s, -4, 15 * s, -4).lineTo(60 * s, -4).lineTo(60 * s, 4).lineTo(15 * s, 4).quadraticCurveTo(8.4 * s, 4, 8.4 * s, 10);
+      const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2), ROAD); m.position.set(x, y, v); group.add(m);
       put(box, mat.white, x + s * 13.6, .1, v - s * 2, .35, .03, 3.8);
       for (let k = -3; k <= 3; k += 1.2) put(box, mat.white, x + s * 11, .1, v + k, 2, .03, .6);
     }
@@ -62,8 +62,8 @@ export function mutareDecor(start, size, { put, box, mat, sign, group }) {
   if (inside(z(ROUNDABOUT))) {
     const v = z(ROUNDABOUT), x = roadX(v), y = roadY(v), left = leg ? 1 : -1, side = v + (leg ? 1 : -1) * 13;
     for (const s of [1, -1]) {
-      const sh = new T.Shape().moveTo(13, -9).quadraticCurveTo(16, -4.5, 24, -4.5).lineTo(85, -4.5).lineTo(85, 4.5).lineTo(24, 4.5).quadraticCurveTo(16, 4.5, 13, 9);
-      const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2).scale(s, 1, 1), ROAD); m.position.set(x, y + .06, v); group.add(m);
+      const sh = new T.Shape().moveTo(13 * s, -9).quadraticCurveTo(16 * s, -4.5, 24 * s, -4.5).lineTo(85 * s, -4.5).lineTo(85 * s, 4.5).lineTo(24 * s, 4.5).quadraticCurveTo(16 * s, 4.5, 13 * s, 9);
+      const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2), ROAD); m.position.set(x, y + .06, v); group.add(m);
       for (let d = 20; d < 82; d += 6) put(box, mat.white, x + s * d, .12, v, 3, .03, .18);
     }
     for (const d of [30, 52, 74]) { // warehouses with loading bays and trucks

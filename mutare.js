@@ -12,6 +12,6 @@ export const SEGMENTS = [
 ];
 export const flyover = u => 6 * (1 - sm(5090, 5180, u)) * sm(4960, 5050, u);
 export const height = (u, hill) => hill * (1 - sm(3950, 4300, u)) + 20 * sm(3950, 4350, u) * (1 - sm(4350, 4680, u)) + flyover(u);
-export const bulge = u => Math.max(0, 1 - ((u - ROUNDABOUT) / 22) ** 2);
+export const bulge = u => Math.max(0, 1 - ((u - ROUNDABOUT) / 26) ** 2) ** 2;
 // Lane centre from the spline; + is the left side when heading to Mutare. Trucks use the slow lane.
 export const laneOffset = (u, dir, slow) => u > DUAL_FROM ? dir * (MEDIAN / 2 + LANE * (slow ? 1.5 : .5) + 6 * bulge(u)) : dir * 3.5;
