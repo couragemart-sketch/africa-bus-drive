@@ -52,6 +52,39 @@ function lighten(gltf) {
   return { lod, len: size.x };
 }
 
+// Traffic liveries: [body paint, stripe colour, stripe design]. None of them is white like the player's bus.
+const LIVERIES = [[0xc0392b, 0xf4f4f4, 0], [0x2467b0, 0xf2c230, 1], [0xe8b21e, 0x1b1b1b, 2], [0x1f7a4d, 0xf4f4f4, 1], [0x7a1f3d, 0xd8b45a, 0], [0xd96a17, 0x14304f, 2]];
+// Repaint only the pale, colourless pixels (the bodywork), so glass, lamps and trim stay as they are.
+function repaint(texture, paint) {
+  const c = document.createElement('canvas'), src = texture.image; c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d'); g.drawImage(src, 0, 0);
+  const img = g.getImageData(0, 0, c.width, c.height), d = img.data, rgb = [paint >> 16, (paint >> 8) & 255, paint & 255];
+  for (let i = 0; i < d.length; i += 4) {
+    const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]);
+    if (hi > 110 && hi - lo < 40) for (let k = 0; k < 3; k++) d[i + k] = (rgb[k] * d[i + k]) / 235;
+  }
+  g.putImageData(img, 0, 0);
+  const out = texture.clone(); out.source = new T.Source(c); out.needsUpdate = true; return out;
+}
+function dress(lod, [paint, accent, design], len, half) {
+  const mats = new Map(), near = lod.levels[0].object;
+  near.traverse(o => {
+    if (!o.isMesh) return;
+    for (let p = o; p; p = p.parent) if (WHEELS.includes(p.name)) return;
+    if (!mats.has(o.material)) {
+      const m = o.material.clone();
+      if (m.map) m.map = repaint(m.map, paint); else if (m.color.r > .4) m.color.set(paint);
+      mats.set(o.material, m);
+    }
+    o.material = mats.get(o.material);
+  });
+  const stripe = new T.MeshBasicMaterial({ color: accent });
+  for (const [y, h] of [[[1.05, .16]], [[1.12, .07], [.94, .07]], [[.72, .42]]][design]) for (const side of [-1, 1]) {
+    const m = new T.Mesh(new T.BoxGeometry(.02, h, len * .5), stripe); m.position.set(side * half, y, 0); near.add(m);
+  }
+  lod.levels[1].object.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.set(paint); } });
+}
+
 export function createModels({ scene, bus, fleet, traffic, onReady }) {
   const loaded = {}, loader = new GLTFLoader();
   let current = null, shown = null, pick = 'starter', doorsShown = false;
@@ -100,6 +133,8 @@ export function createModels({ scene, bus, fleet, traffic, onReady }) {
     for (const [i, kind] of plan) if (kind === id) {
       const c = cars[i], lamps = c.mesh.userData.lamps || [], keep = lamps.map(l => l[0]), lod = loaded[id].light.lod.clone(true);
       c.mesh.clear(); c.mesh.add(lod, ...keep); c.len = loaded[id].light.len;
+      const wheel = gltf.scene.getObjectByName('Wheel_FL');
+      dress(lod, LIVERIES[plan.findIndex(p => p[0] === i)], c.len, (wheel ? Math.abs(wheel.position.z) : .9) + .17);
       keep.forEach(l => (l.position.z = Math.sign(l.position.z) * (c.len / 2 + .03)));
       c.wheels = []; lod.traverse(o => { if (WHEELS.includes(o.name)) { o.rotation.order = 'YXZ'; c.wheels.push(o); } });
     }
