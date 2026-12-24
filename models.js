@@ -132,10 +132,19 @@ function repaint(texture, paint) {
 
 // Destination board with fleet number, front and back.
 function board(to, no, len) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 48;
-  const g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, 256, 48); g.fillStyle = '#ffb52e'; g.font = 'bold 28px sans-serif'; g.textAlign = 'center'; g.fillText(`${no}  ${to}`, 128, 34);
-  const mat = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c) }), pair = new T.Group();
-  for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(1.6, 0.3), mat); m.position.set(0, 2.05, s * (len / 2 + 0.04)); if (s < 0) m.rotation.y = Math.PI; pair.add(m); }
+  const pair = new T.Group(), company = ['SAKUBVA EXPRESS', 'EASTERN LINES', 'BVUMBA COACHES'][no % 3];
+  const plate = (text, w, h, ink, bg) => {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round((1024 * h) / w);
+    const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${c.height * 0.68}px sans-serif`; g.fillText(text, 512, c.height / 2, 980);
+    const t = new T.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = T.SRGBColorSpace;
+    return new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t }));
+  };
+  for (const s of [-1, 1]) {
+    const end = plate(`${no}  ${to}`, 1.7, 0.32, '#ffc14d', '#0b0b0b'); end.position.set(0, 2.05, s * (len / 2 + 0.04)); if (s < 0) end.rotation.y = Math.PI;
+    const side = plate(`${company}  ${no}`, Math.min(3.4, len * 0.45), 0.42, '#14213d', '#ffffff'); side.position.set(s * 1.29, 1.45, 0); side.rotation.y = (s * Math.PI) / 2;
+    pair.add(end, side);
+  }
   return pair;
 }
 

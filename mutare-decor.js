@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { roadX, roadY, flyAt, leg, END } from './route.js';
+import { roadX, roadY, flyAt, leg, END, stops } from './route.js';
 import { ROUNDABOUT, DUAL_FROM } from './mutare.js';
 // [u, sides]: 2 = signalled crossroads, 1 / -1 = T-junction
 export const JUNCTIONS = [[580, 1], [1480, -1], [2040, 1], [2490, -1], [3380, 1], [3990, -1], [4700, 1], [4735, -1], [4820, 2], [4900, 2]];
@@ -51,6 +51,33 @@ export function mutareDecor(start, size, { put, box, mat, sign, group }) {
       const tri = new T.Shape().moveTo(-1.6, 0).lineTo(1.6, 0).lineTo(0, 9);
       flat(new T.ShapeGeometry(tri).rotateZ(s > 0 ? Math.PI / 2 * 0 : Math.PI), KERB, .14, 0, -s * 17);
       for (let k = 2; k < 8.5; k += 1) put(box, mat.white, x - s * k, .14, v - s * 17, .55, .03, .5);
+    }
+  }
+  // Bus rank aprons: one continuous surface with tapered entry and exit.
+  for (const s of stops) if ((s.z === 20 || s.z === END - 20) && inside(s.z)) {
+    const sh = new T.Shape().moveTo(8.4, -50).quadraticCurveTo(10, -36, 30, -34).lineTo(30, 34).quadraticCurveTo(10, 36, 8.4, 50);
+    const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2), ROAD); m.position.set(roadX(s.z), roadY(s.z) + .05, s.z); group.add(m);
+  }
+  // Roundabout exits (seen leaving Sakubva): right to industry, left to the suburb.
+  if (inside(z(ROUNDABOUT))) {
+    const v = z(ROUNDABOUT), x = roadX(v), y = roadY(v), left = leg ? 1 : -1, side = v + (leg ? 1 : -1) * 13;
+    for (const s of [1, -1]) {
+      const sh = new T.Shape().moveTo(13, -9).quadraticCurveTo(16, -4.5, 24, -4.5).lineTo(85, -4.5).lineTo(85, 4.5).lineTo(24, 4.5).quadraticCurveTo(16, 4.5, 13, 9);
+      const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2).scale(s, 1, 1), ROAD); m.position.set(x, y + .06, v); group.add(m);
+      for (let d = 20; d < 82; d += 6) put(box, mat.white, x + s * d, .12, v, 3, .03, .18);
+    }
+    for (const d of [30, 52, 74]) { // warehouses with loading bays and trucks
+      const a = x - left * d;
+      put(box, mat.white, a, 3, side, 17, 6, 13); put(box, mat.rock, a, 6.2, side, 18, .5, 14);
+      put(box, mat.tar, a, .02, v + (side - v) * .45, 16, .1, 4);
+      for (const k of [-4.5, 4.5]) put(box, mat.pole, a + k, 1.6, side - (side - v) * .52, 3.5, 3.2, .2);
+      put(box, mat.shirt, a, 1.5, v + (side - v) * .45, 6, 2.2, 2.4); put(box, mat.roof, a - left * 4, 1.2, v + (side - v) * .45, 1.8, 2.2, 2.4);
+    }
+    for (const d of [28, 41, 54, 67, 80]) { // houses inside perimeter walls, gate facing the street
+      const a = x + left * d, q = v + (side - v) * 1.15, near = q - (side - v) * .6;
+      put(box, mat.white, a, 1.4, q, 6.5, 2.8, 5.5); put(box, mat.shirt, a, 3.1, q, 7.4, .6, 6.4);
+      for (const e of [-4, 4]) { put(box, mat.rock, a + e, .7, q, .25, 1.4, 11.5); put(box, mat.rock, a + e * .65, .7, near, 2.8, 1.4, .25); }
+      put(box, mat.rock, a, .7, q + (side - v) * .45, 8, 1.4, .25); put(box, mat.tar, a, .03, v + (side - v) * .62, 2.6, .08, Math.abs(side - v) * .6);
     }
   }
   const signs = [[5250, 'A9 CBD'], [4950, 'MUTARE CBD 60'], [4750, 'A3 HARARE 80'], [4670, 'STEEP CLIMB'], [4560, 'SHARP BENDS'], [4470, 'FALLING ROCKS'], [4360, 'CHRISTMAS PASS'], [4320, 'STEEP DESCENT']];

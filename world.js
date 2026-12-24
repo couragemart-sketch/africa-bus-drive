@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { stops, roadX, roadY, END, leg, zoneAt, kmFromHarare, flyAt } from './route.js';
-import { mutareDecor } from './mutare-decor.js';
+import { mutareDecor, JUNCTIONS } from './mutare-decor.js';
+import { ROUNDABOUT } from './mutare.js';
 const SIZE = 300;
 const mat = c => new T.MeshLambertMaterial({ color: c, flatShading: true });
 const M = { trunk: mat(0x5a3d24), leaf: mat(0x4f6b2a), leaf2: mat(0x73802f), rock: mat(0x8d8175), grass: mat(0xb9a352), pole: mat(0x4a3b2c), white: mat(0xe8e8e0), roof: mat(0x0f6b45), skin: mat(0x6b4329), shirt: mat(0xb8402f), ground: mat(0x9a9250) };
@@ -11,7 +12,7 @@ G.roof = new T.ConeGeometry(.71, 1, 4).rotateY(Math.PI / 4);
 const TIN = [mat(0x9a3b2a), mat(0x8e979c), mat(0x39604a)], GUM = mat(0x5f7d5a), BARK = mat(0xc9bfae);
 const GLYPH = { W: '101101101111101', E: '111100111100111', L: '100100100100111', C: '111100100100111', O: '111101101101111', M: '101111111101101', T: '111010010010010', U: '101101101101111', A: '010101111101101', R: '110101110101101' };
 G.field = new T.CylinderGeometry(1, 1, .06, 20);
-const RIDGE = mat(0x3f5f32), EARTH = mat(0x9c5a36), TAR = mat(0x505254);
+const RIDGE = mat(0x3f5f32), EARTH = mat(0x9c5a36), TAR = mat(0x505254), PAVE = mat(0x9b9891);
 // floors min/max, buildings per chunk
 const TOWN = { harare: [7, 22, 26], ruwa: [3, 5, 14], marondera: [4, 10, 18], rusape: [3, 6, 14], mutare: [4, 11, 16], headlands: [3, 4, 6], macheke: [3, 4, 6], nyazura: [3, 4, 8] };
 function texture(base, draw) {
@@ -69,7 +70,9 @@ function build(i) {
   const group = new T.Group(), start = i * SIZE, lists = new Map(), o = new T.Object3D();
   let seed = i * 97 + 13;
   const rnd = (a, b) => a + (seed = (seed * 16807) % 2147483647) / 2147483647 * (b - a);
+  const circle = z => Math.abs((leg ? END - z : z) - ROUNDABOUT) < 28;
   const put = (geo, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
+    if (circle(z) && [G.pole, G.trunk, G.leaf, G.grass, G.rock].includes(geo) && Math.abs(x - roadX(z)) < 80) return;
     o.position.set(x, y + roadY(z) - (Math.abs(x - roadX(z)) > 11 ? flyAt(z) : 0), z); o.scale.set(sx, sy, sz); o.rotation.set(0, geo === G.box || geo === G.roof ? 0 : (x + z) % 3, 0); o.updateMatrix();
     const key = geo.uuid + material.uuid;
     if (!lists.has(key)) lists.set(key, [geo, material, []]);
@@ -84,11 +87,25 @@ function build(i) {
   if (pass) for (let n = 0; n < 26; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (leg ? 1 : -1) * rnd(55, 130); if (terr(x, z) < -6) house(x, z, n, 4, 5, terr(x, z)); }
   const side = () => (rnd(0, 1) < .5 ? -1 : 1);
   const zone = zoneAt(start + SIZE / 2), town = TOWN[zone];
-  for (let n = 0; n < (town?.[2] || 0); n++) {
+  for (let n = 0; n < (zone === 'mutare' ? 0 : town?.[2] || 0); n++) {
     const z = start + rnd(0, SIZE), sd = n % 2 ? 1 : -1, h = rnd(town[0], town[1]), d = rnd(6, 13), bx = roadX(z) + sd * (sd > 0 && (zone === 'harare' || zone === 'mutare') ? rnd(36, 60) : rnd(19, 38));
     put(G.box, WALLS[n % 4], bx, h / 2, z, 8, h, d); drive(bx, z, 4); if (zone === 'harare') put(G.box, M.pole, bx, h + .2, z, 8.4, .4, d + .4);
     else { put(G.roof, TIN[n % 3], bx, h + 1, z, 9.6, 2, d + 1.4); for (const e of [-1, 1]) put(G.box, M.white, bx - sd * 5.6, 1.3, z + e * d / 2.4, .15, 2.6, .15); }
     if (zone !== 'harare') put(G.box, n % 3 ? M.shirt : M.roof, bx - sd * 4.8, 2.6, z, 1.8, .15, d);
+  }
+  // CBD: shared-wall rows of 2-4 shops, pavements to the kerb, cross-streets between rows.
+  if (zone === 'mutare') for (let z0 = start + 2, b = 0; z0 < start + SIZE - 28; z0 += 36, b++) for (const sd of [-1, 1]) {
+    const units = 2 + Math.abs(b + i + (sd > 0)) % 3;
+    for (let k = 0; k < units; k++) {
+      const z = z0 + k * 7 + 3.5, u = leg ? END - z : z;
+      if (Math.abs(u - ROUNDABOUT) < 45 || JUNCTIONS.some(j => Math.abs(u - j[0]) < 10) || (sd > 0 && u > 5075 && u < 5150)) continue;
+      const h = rnd(4, 10), x = roadX(z) + sd * 19;
+      put(G.box, WALLS[(k + b) % 4], x, h / 2, z, 8, h, 7.05); put(G.box, TIN[Math.abs(b + i) % 3], x, h + .2, z, 8.3, .4, 7.05);
+      put(G.box, k % 2 ? M.shirt : M.roof, x - sd * 4.6, 2.7, z, 1.4, .15, 6.4);
+      put(G.box, PAVE, roadX(z) + sd * 12.7, -.02, z, 5, .12, 7.3);
+    }
+    const gz = z0 + (units * 7 + 36) / 2, gu = leg ? END - gz : gz;
+    if (units < 4 && Math.abs(gu - ROUNDABOUT) > 45 && flyAt(gz) < .3) put(G.box, TAR, roadX(gz) + sd * 19.5, 0, gz, 22, .08, 6);
   }
   if (town) for (let z = start; z < start + SIZE; z += 40) for (const sd of [-1, 1]) { put(G.pole, M.pole, roadX(z) + sd * 10, 3, z, .7, .75, .7); put(G.box, M.white, roadX(z) + sd * 9.2, 6, z, 1.6, .15, .4); }
   if (zone === 'ruwa' || zone === 'rusape') for (let z = start + 20; z < start + SIZE; z += 28) { const x = roadX(z) - 12; put(G.box, M.trunk, x, .5, z, 1.4, 1, 2.6); put(G.box, z % 56 < 28 ? M.shirt : M.white, x, 2.3, z, 2.4, .12, 3.2); put(G.head, M.skin, x - 1, 1.5, z); put(G.box, M.roof, x - 1, .8, z, .4, 1.1, .3); }
@@ -106,10 +123,6 @@ function build(i) {
   if (['ruwa', 'marondera', 'wood', 'headlands'].includes(zone)) for (let r = 0; r < 4; r++) for (let z = start + 180; z < start + 290; z += 7) {
     const x = roadX(z) + (i % 2 ? 1 : -1) * (21 + r * 5); put(G.pole, BARK, x, 5, z, 1.2, 1.25, 1.2); put(G.leaf, GUM, x, 11, z, .55, 1.3, .55);
   }
-  for (const p of [stops[0], stops[stops.length - 1]]) for (const e of [-1, 1]) for (let k = 0; k < 9; k++) {
-    const z = p.z + e * (52 - k * 2.4);
-    if (z >= start && z < start + SIZE) { const x = roadX(z) + 7 + k * 1.5; put(G.box, TAR, x, .04, z, 6, .1, 3.4); put(G.box, M.white, x - 3, .11, z, .2, .06, 2); }
-  }
   if (!leg && start <= 5110 && start + SIZE > 5110) {
     ['WELCOME TO', 'MUTARE'].forEach((word, row) => [...word].forEach((ch, k) => GLYPH[ch]?.split('').forEach((bit, p) => {
       if (bit !== '1') return;
@@ -125,7 +138,7 @@ function build(i) {
     const z = s.z + k * 7;
     if (z < start || z >= start + SIZE) continue;
     const x = roadX(z);
-    put(G.box, TAR, x + 20, .02, z, 20, .12, 7); put(G.box, M.white, x + 20, .1, z + 3.4, 11, .06, .18);
+    put(G.box, M.white, x + 20, .1, z + 3.4, 11, .06, .18);
     if (k % 2 === 0) { put(G.box, M.roof, x + 28, 3.2, z, 4, .2, 6); put(G.box, M.white, x + 29.8, 1.6, z, .2, 3.2, .2); put(G.head, M.skin, x + 27.5, 1.6, z); put(G.box, M.shirt, x + 27.5, .8, z, .4, 1.1, .3); }
   }
   for (let n = 0; n < (pass ? 0 : town ? 5 : zone === 'kopje' ? 34 : 70); n++) {
@@ -141,7 +154,7 @@ function build(i) {
   const wires = [];
   for (let z = start; z < start + SIZE; z += 30) {
     put(G.pole, M.pole, roadX(z) - 11.8, 4, z); put(G.box, M.pole, roadX(z) - 11.8, 7.6, z, 1.8, .14, .14);
-    for (const w of [-.8, .8]) for (let k = 0; k < 5; k++) for (const t of [k / 5, (k + 1) / 5]) { const q = z + 30 * t; wires.push(roadX(q) - 11.8 + w, roadY(q) + 7.7 - 2.4 * t * (1 - t), q); }
+    if (!circle(z) && !circle(z + 30)) for (const w of [-.8, .8]) for (let k = 0; k < 5; k++) for (const t of [k / 5, (k + 1) / 5]) { const q = z + 30 * t; wires.push(roadX(q) - 11.8 + w, roadY(q) + 7.7 - 2.4 * t * (1 - t), q); }
   }
   const lines = new T.BufferGeometry(); lines.setAttribute('position', new T.Float32BufferAttribute(wires, 3));
   group.add(new T.LineSegments(lines, new T.LineBasicMaterial({ color: 0x222222 })));

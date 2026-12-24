@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { roadX, roadY, zoneAt, leg, END } from './route.js';
-import { laneOffset, DUAL_FROM } from './mutare.js';
+import { LANE, MEDIAN, ROUNDABOUT, bulge } from './mutare.js';
 const glass = new T.MeshPhongMaterial({ color: 0x1b3440 }), black = new T.MeshPhongMaterial({ color: 0x111111 });
 const cube = new T.BoxGeometry(1, 1, 1), tyre = new T.CylinderGeometry(.4, .4, .3, 10); tyre.rotateZ(Math.PI / 2);
 // [length, parts as width, height, depth, y, z, isGlass]
@@ -18,8 +18,8 @@ export function createTraffic(scene) {
     for (const x of [-.65, .65]) for (const [z, c] of [[len / 2 + .12, 0xfff2c0], [-len / 2 - .12, 0xc01818]]) { const l = new T.Mesh(cube, new T.MeshBasicMaterial({ color: c })); (mesh.userData.lamps ||= []).push([l, c]); l.scale.set(.4, .22, .08); l.position.set(x, .95, z); mesh.add(l); }
     for (const x of [-1.15, 1.15]) { const m = new T.Mesh(cube, black); m.scale.set(.18, .3, .12); m.position.set(x, kind === 'truck' ? 2.3 : 1.5, len * .3); mesh.add(m); }
     scene.add(mesh);
-    const dir = i < 4 ? 1 : -1;
-    return { mesh, len, dir, z: 140 + i * 170, cruise: kind === 'truck' ? 11 : dir > 0 ? 17 : 20, off: 3.5 * dir };
+    const dir = i < 5 ? 1 : -1;
+    return { mesh, len, dir, z: 140 + i * 130, cruise: kind === 'truck' ? 11 : 15 + (i * 3) % 7, lane: 0, want: 0, wait: 0, calm: 0, yaw: 0, roll: 0, steer: 0, off: (MEDIAN / 2 + LANE * 1.5) * dir };
   });
   let clock = 0;
   // Traffic lights at the corridor junctions: 12 s green, 8 s red.
@@ -28,44 +28,87 @@ export function createTraffic(scene) {
     
     for (const x of [-9.6, 9.6]) { const p = new T.Mesh(cube, black); p.scale.set(.2, 4, .2); p.position.set(x, 2, Math.sign(x) * -5); const l = new T.Mesh(cube, bulb); l.scale.set(.6, .6, .6); l.position.set(x, 4.2, p.position.z); g.add(p, l); }
     scene.add(g); return { g, bulb }; });
-  function update(dt, bus) {
+  // Keep left: lane 0 is the outer (slow) lane, lane 1 the inner passing lane beside the median.
+  const laneX = (c, lane) => c.dir * (MEDIAN / 2 + LANE * (lane ? .5 : 1.5) + 6 * bulge(leg ? END - c.z : c.z));
+  // Nearest vehicle ahead and behind in a lane, measured bumper to bumper.
+  function scan(c, x, bus) {
+    let ahead = 1e3, behind = 1e3, lead = 0;
+    const see = (z, off, len, v) => {
+      if (Math.abs(off - x) > 2.6) return;
+      const d = (z - c.z) * c.dir, gap = Math.abs(d) - (len + c.len) / 2;
+      if (d >= 0) { if (gap < ahead) { ahead = gap; lead = v; } } else behind = Math.min(behind, gap);
+    };
+    for (const o of cars) if (o !== c && o.dir === c.dir) { see(o.z, o.off, o.len, o.speed || 0); if (o.want !== o.lane) see(o.z, laneX(o, o.want), o.len, o.speed || 0); }
+    see(bus.z, bus.x - roadX(bus.z), bus.len, bus.v * Math.cos(bus.h) * c.dir);
+    return { ahead, behind, lead };
+  }
+  function step(dt, bus) {
     let hit = false; clock += dt;
     for (const c of cars) {
-      const cu = leg ? END - c.z : c.z, dual = cu > DUAL_FROM;
-      let v = c.cruise, target = laneOffset(cu, c.dir * (leg ? -1 : 1), c.len > 6) * (leg ? -1 : 1);
-      if (c.dir > 0) {
-        const gap = bus.z - c.z, slow = Math.abs(bus.v) < c.cruise - 3 && bus.x > roadX(bus.z);
-        const clear = !cars.some(o => o.dir < 0 && o.z - c.z > -10 && o.z - c.z < 140);
-        if (!dual && slow && gap > -12 && gap < 35 && (clear || c.off < 0)) target = -3.5;
-        else if (gap > 0 && gap < 16 && Math.abs(roadX(c.z) + c.off - bus.x) < 2.3) v = Math.max(0, Math.min(v, bus.v));
-      }
-      for (const o of cars) if (o !== c && o.dir === c.dir && Math.abs(o.off - c.off) < 2.3) { const d = (o.z - c.z) * c.dir; if (d > 0 && d < (o.len + c.len) / 2 + 6) v = Math.min(v, o.cruise * .8); }
-      const u = leg ? END - c.z : c.z;
-      if (!['wood', 'kopje', 'pass'].includes(zoneAt(c.z))) v *= .6;
+      const u = leg ? END - c.z : c.z, here = scan(c, laneX(c, c.lane), bus);
+      let v = c.cruise;
+      if (!['wood', 'kopje', 'pass'].includes(zoneAt(c.z))) v *= .7;
+      // Slow before bends: limit lateral acceleration using the curve 25 m ahead.
+      for (const d of [8, 25]) { const q = c.z + d * c.dir, k = Math.abs(roadX(q + 4) - 2 * roadX(q) + roadX(q - 4)) / 16; v = Math.min(v, Math.max(6, Math.sqrt(2.2 / (k + 1e-4)))); }
+      if (Math.abs(u - ROUNDABOUT) < 40) v = Math.min(v, 6);
       if (Math.abs(u - 3050) < 60) v = Math.min(v, 5);
-      if (!c.stop && c.len < 6 && Math.abs(c.z - bus.z) > 220 && Math.random() < dt * .008) c.stop = 14;
+      // Overtake: signal first, then move only when the other lane has a safe gap.
+      if (c.want === c.lane && !c.stop) {
+        const other = 1 - c.lane, there = scan(c, laneX(c, other), bus), safe = there.ahead > 18 && there.behind > 14;
+        const pass = !c.lane && here.ahead < 30 && here.lead < v - 2, back = c.lane && (there.ahead > 40 && safe);
+        c.calm = back ? c.calm + dt : 0;
+        if (safe && Math.abs(u - ROUNDABOUT) > 50 && (pass || c.calm > 1.5)) { c.want = other; c.wait = 1; }
+      }
+      if (c.want !== c.lane && (c.wait -= dt) <= 0) {
+        const there = scan(c, laneX(c, c.want), bus);
+        if (there.ahead > 5 && there.behind > 8) { c.lane = c.want; c.calm = 0; } else if (c.wait < -3) c.want = c.lane;
+      }
+      if (!c.stop && c.len < 6 && Math.abs(c.z - bus.z) > 220 && Math.random() < dt * .006) c.stop = 14;
+      let target = laneX(c, c.lane);
       if (c.stop > 0) { c.stop = Math.max(0, c.stop - dt); v = 0; target = 8.4 * c.dir; }
-      const red = clock % 20 > 12;
-      if (red) for (const m of marks) { const d = ((leg ? END - m : m) - c.z) * c.dir - 7 - c.len / 2; if (d > -1 && d < 40) v = Math.min(v, Math.max(0, d * .5)); }
-      if (c.dir < 0) { const d = c.z - bus.z; if (d > 0 && d < c.len + 14 && Math.abs(roadX(c.z) + c.off - bus.x) < 2.3) v = 0; }
-      c.speed = (c.speed ?? v) + Math.max(-7 * dt, Math.min(2.5 * dt, v - (c.speed ?? v))); v = c.speed;
-      for (const [l, col] of c.mesh.userData.lamps) l.material.color.setHex(c.stop && clock % .8 < .4 ? 0xffa000 : col === 0xc01818 && v < c.cruise * .8 ? 0xff3030 : col === 0xc01818 ? 0x7a1010 : col);
-      c.off += Math.max(-3 * dt, Math.min(3 * dt, target - c.off));
-      c.z += v * c.dir * dt;
-      if (c.z < bus.z - 160) c.z = bus.z + 320 + Math.random() * 350;
-      if (c.z > bus.z + 800) c.z = bus.z - 130;
-      const x = roadX(c.z) + c.off, slope = (roadY(c.z + 2) - roadY(c.z - 2)) / 4;
+      if (clock % 20 > 12) for (const m of marks) { const d = ((leg ? END - m : m) - c.z) * c.dir - 7 - c.len / 2; if (d > -1 && d < 40) v = Math.min(v, Math.max(0, d * .5)); }
+      // Queue behind whatever is in the lane we occupy.
+      const own = scan(c, c.off, bus);
+      if (own.ahead < 35) v = Math.min(v, Math.max(0, own.lead + (own.ahead - 7) * .6));
+      c.speed = c.speed ?? v; c.speed += Math.max(-8 * dt, Math.min(2.2 * dt, v - c.speed)); c.speed = Math.max(0, c.speed);
+      const before = c.off, move = Math.min(2.4, .4 + c.speed * .2) * dt;
+      c.off += Math.max(-move, Math.min(move, (target - c.off) * Math.min(1, dt * 2)));
+      const slope = (roadX(c.z + 1) - roadX(c.z - 1)) / 2, ds = Math.min(c.speed * dt / Math.hypot(1, slope), Math.max(0, own.ahead - .8));
+      c.z += ds * c.dir;
+      // Recycle out of view, never on top of another vehicle.
+      if (c.z < bus.z - 260 || c.z > bus.z + 800) {
+        const z = c.z < bus.z ? bus.z + 320 + Math.random() * 350 : bus.z - 200;
+        if (!cars.some(o => o !== c && o.dir === c.dir && Math.abs(o.z - z) < 30)) { c.z = z; c.lane = c.want = 0; c.stop = 0; c.off = laneX(c, 0); c.speed = c.cruise * .7; c.fresh = true; }
+      }
+      // Damped heading with look-ahead, plus body roll and front-wheel steering.
+      const a = c.z - c.len * .35, b = c.z + c.len * .35, drift = ds > .001 ? Math.max(-.25, Math.min(.25, (c.off - before) / ds)) : 0;
+      const yaw = Math.atan((roadX(b) - roadX(a)) / (b - a)) + drift * c.dir + (c.dir < 0 ? Math.PI : 0);
+      const turn = c.fresh ? 0 : Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw)), rate = turn * Math.min(1, dt * 6);
+      c.yaw = c.fresh || c.fresh === undefined ? yaw : c.yaw + rate; c.fresh = false;
+      c.steer += (Math.max(-.45, Math.min(.45, turn * 3)) - c.steer) * Math.min(1, dt * 5);
+      c.roll += (Math.max(-.05, Math.min(.05, rate / dt * c.speed * .006)) - c.roll) * Math.min(1, dt * 3);
+      c.wheels?.forEach(w => { if (w.name.startsWith('Wheel_F')) w.rotation.y = c.steer; });
+      const x = roadX(c.z) + c.off, grade = (roadY(c.z + 2) - roadY(c.z - 2)) / 4;
       c.mesh.position.set(x, roadY(c.z), c.z);
-      c.mesh.rotation.set(-slope * c.dir, Math.atan((roadX(c.z + 2) - roadX(c.z - 2)) / 4) + (c.dir < 0 ? Math.PI : 0), 0, 'YXZ');
-      // Solid: push the player's bus out of the overlap instead of letting it pass through.
+      c.mesh.rotation.set(-grade * c.dir, c.yaw, c.roll, 'YXZ');
+      const signal = c.want !== c.lane ? (c.want ? -1 : 1) : 0, blink = clock % .8 < .4;
+      for (const [l, col] of c.mesh.userData.lamps) l.material.color.setHex(blink && (c.stop || signal && Math.sign(l.position.x) === signal) ? 0xffa000 : col === 0xc01818 ? (v < c.speed - .5 || c.speed < 1 ? 0xff3030 : 0x7a1010) : col);
+      // Solid contact with the player's bus.
       const reach = (c.len + bus.len) / 2, dz = bus.z - c.z, dx = bus.x - x;
-      if (Math.abs(dz) < reach && Math.abs(dx) < 2.2) {
+      if (Math.abs(dz) < reach && Math.abs(dx) < 2.4) {
         if (!c.touch) hit = true;
         c.touch = true; c.speed = 0; bus.v = 0;
-        if (2.2 - Math.abs(dx) < reach - Math.abs(dz)) bus.x = x + (Math.sign(dx) || 1) * 2.21; else bus.z = c.z + (Math.sign(dz) || -1) * (reach + .01);
+        if (2.4 - Math.abs(dx) < reach - Math.abs(dz)) bus.x = x + (Math.sign(dx) || 1) * 2.41; else bus.z = c.z + (Math.sign(dz) || -1) * (reach + .01);
       } else c.touch = false;
       c.mesh.visible = Math.abs(c.z - bus.z) < 260;
     }
+    return hit;
+  }
+  function update(dt, bus) {
+    // Fixed small steps keep motion smooth when a phone drops frames.
+    let hit = false;
+    const n = Math.max(1, Math.ceil(Math.min(dt, .05) * 60));
+    for (let i = 0; i < n; i++) hit = step(Math.min(dt, .05) / n || .001, bus) || hit;
     lights.forEach((l, i) => { const z = leg ? END - marks[i] : marks[i]; l.g.position.set(roadX(z), roadY(z), z); l.bulb.color.setHex(clock % 20 > 12 ? 0xff2a1a : 0x22dd44); });
     return hit;
   }
