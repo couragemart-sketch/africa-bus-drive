@@ -6,6 +6,7 @@ import { createTraffic } from './traffic.js';
 import { createEnvironment } from './environment.js';
 import { updateCamera } from './camera.js';
 import { createInput } from './input.js';
+import { createMap } from '../map.js';
 import { createModels } from '../models.js';
 const ren = new T.WebGLRenderer({ antialias: true }); ren.setPixelRatio(Math.min(devicePixelRatio, 1.5)); document.body.appendChild(ren.domElement);
 ren.localClippingEnabled = true;
@@ -202,6 +203,7 @@ bus.onHiss = () => burst(.6, 'highpass', 2500, .25, 'air_brake_hiss');
 bus.onTick = () => burst(.04, 'bandpass', 1800, .6, 'indicator_tick');
 
 function tap(t) {
+  if (t === 'map') { store(); A?.ctx.suspend(); map3d.open(); return; }
   if (t === 'garage') { if (Math.abs(s.v) < 1) showGarage(); return; }
   if (t === 'mirror') { mirrors = (mirrors + 1) % 3; $('[data-t=mirror]').textContent = 'Mirrors: ' + ['off', 'side', 'full'][mirrors]; }
   if (t === 'cam') { mode = (mode + 1) % 3; bus.view(mode); }
@@ -227,6 +229,8 @@ function tap(t) {
   if (t === 'park') s.park = !s.park;
   if ('DNR'.includes(t)) bus.setGear(t);
 }
+document.querySelector('#tr .row').insertAdjacentHTML('afterbegin', '<button data-t="map">Map</button>');
+const map3d = createMap(ren, () => { resize(); A?.ctx.resume(); });
 const input = createInput(tap, unlock);
 const low = document.createElement('button');
 low.style.cssText = 'position:fixed;z-index:2;left:50%;top:42%;transform:translateX(-50%);background:#a32018;display:none';
@@ -247,6 +251,7 @@ function minimap() {
 }
 function loop(now) {
   const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (map3d.active) { map3d.render(); requestAnimationFrame(loop); return; } // game is paused
   const gas = input.gas && !s.park && s.gear !== 'N' && (test || save.fuel > 0 || Math.abs(s.v) < 6);
   const before = s.z;
   bus.update(dt, { ...input, gas }, env.grip(), save.pax);
