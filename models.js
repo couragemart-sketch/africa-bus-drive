@@ -89,6 +89,11 @@ export function createModels({ scene, bus, fleet, traffic, onReady }) {
 
   const cars = traffic.cars, plan = [[0, 'starter'], [1, 'midi'], [2, 'rural'], [5, 'starter'], [6, 'midi'], [7, 'rural']];
   for (const [id, file] of Object.entries(FILES)) loader.load(`assets/models/${file}.glb`, gltf => {
+    // Some files are saved with doors open: start every door at the first (closed) keyframe.
+    for (const clip of gltf.animations) for (const track of clip.tracks) {
+      const { nodeName, propertyName } = T.PropertyBinding.parseTrackName(track.name), node = T.PropertyBinding.findNode(gltf.scene, nodeName);
+      node?.[{ position: 'position', quaternion: 'quaternion', scale: 'scale' }[propertyName]]?.fromArray(track.values, 0);
+    }
     const size = box(gltf.scene).getSize(new T.Vector3());
     loaded[id] = { gltf, light: lighten(gltf) };
     Object.assign(fleet.find(f => f.id === id), { len: size.x, h: size.y });
