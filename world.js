@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { stops, roadX, roadY, END, leg, zoneAt, kmFromHarare, flyAt } from './route.js';
 import { mutareDecor, JUNCTIONS } from './mutare-decor.js';
-import { ROUNDABOUT } from './mutare.js';
+import { ROUNDABOUT, ROUNDABOUT2 } from './mutare.js';
 import './snow.js';
 import { MANIFEST, POOLS, ZONES, scatter, ready, loaded } from './assets.js';
 const SIZE = 300;
@@ -74,7 +74,7 @@ function build(i) {
   const rnd = (a, b) => a + (seed = (seed * 16807) % 2147483647) / 2147483647 * (b - a);
   const spots = [];
   const asset = (id, x, z, turn, k) => spots.push([id, x, roadY(z) - (Math.abs(x - roadX(z)) > 11 ? flyAt(z) : 0), z, turn, k]);
-  const circle = z => Math.abs((leg ? END - z : z) - ROUNDABOUT) < 28;
+  const circle = z => [ROUNDABOUT, ROUNDABOUT2].some(r => Math.abs((leg ? END - z : z) - r) < 28);
   const put = (geo, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
     if (circle(z) && [G.pole, G.trunk, G.leaf, G.grass, G.rock].includes(geo) && Math.abs(x - roadX(z)) < 80) return;
     o.position.set(x, y + roadY(z) - (Math.abs(x - roadX(z)) > 11 ? flyAt(z) : 0), z); o.scale.set(sx, sy, sz); o.rotation.set(0, geo === G.box || geo === G.roof ? 0 : (x + z) % 3, 0); o.updateMatrix();
@@ -95,7 +95,7 @@ function build(i) {
   const mix = ZONES[zone];
   if (mix) for (const sd of [-1, 1]) {
     const turn = -sd * Math.PI / 2, u0z = z => (leg ? END - z : z);
-    const busy = z => { const u = u0z(z); return Math.abs(u - ROUNDABOUT) < 45 || JUNCTIONS.some(j => Math.abs(u - j[0]) < 9) || (sd > 0 && (stops.some(p => Math.abs(z - p.z) < 56 && (p.z < 100 || p.z > END - 100)) || (u > 5075 && u < 5150))); };
+    const busy = z => { const u = u0z(z); return Math.abs(u - ROUNDABOUT) < 45 || Math.abs(u - ROUNDABOUT2) < 45 || JUNCTIONS.some(j => Math.abs(u - j[0]) < 9) || (sd > 0 && (stops.some(p => Math.abs(z - p.z) < 56 && (p.z < 100 || p.z > END - 100)) || (u > 5075 && u < 5150))); };
     const school = z => sd < 0 && i % 2 === 0 && z > start + 90 && z < start + 160 && !['mutare', 'harare', 'nyazura', 'rusape'].includes(zone);
     // Yards: Ruwa gets one on each side, other towns one per chunk, Mutare only on its outskirts.
     const um = u0z(start + 210);
@@ -141,7 +141,7 @@ function build(i) {
     if (kind) { put(G.box, M.shirt, x, 4.3, z, 8, .4, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2.1, z + d, .35, 4.2, .35); put(G.box, M.white, x, .8, z + d * .6, .8, 1.6, .5); } }
     else for (const d of [-6, 6]) { put(G.box, M.pole, x - 3, .1, z + d, 4, .25, 7); put(G.box, M.shirt, x, 1.2, z + d, .3, 2.4, .3); put(G.box, M.white, x - 3, 2.4, z + d, 6, .2, .25); }
   }
-  if (town) for (let z = start; z < start + SIZE; z += 40) for (const sd of [-1, 1]) { put(G.pole, M.pole, roadX(z) + sd * 10, 3, z, .7, .75, .7); put(G.box, M.white, roadX(z) + sd * 9.2, 6, z, 1.6, .15, .4); }
+  if (town) for (let z = start; z < start + SIZE; z += 40) for (const sd of [-1, 1]) if (z > 80 && z < END - 80) { put(G.pole, M.pole, roadX(z) + sd * 10, 3, z, .7, .75, .7); put(G.box, M.white, roadX(z) + sd * 9.2, 6, z, 1.6, .15, .4); }
   if (zone === 'ruwa' || zone === 'rusape') for (let z = start + 20; z < start + SIZE; z += 28) { const x = roadX(z) - 12; put(G.box, M.trunk, x, .5, z, 1.4, 1, 2.6); put(G.box, z % 56 < 28 ? M.shirt : M.white, x, 2.3, z, 2.4, .12, 3.2); put(G.head, M.skin, x - 1, 1.5, z); put(G.box, M.roof, x - 1, .8, z, .4, 1.1, .3); }
   if (zone === 'marondera') { const z = start + 150, x = roadX(z) - 15; put(G.box, M.shirt, x, 4.2, z, 9, .5, 14); for (const d of [-5, 5]) { put(G.box, M.white, x, 2, z + d, .35, 4, .35); put(G.box, M.roof, x, .8, z + d / 2, .8, 1.6, .5); } }
   
@@ -186,7 +186,7 @@ function build(i) {
   for (let n = 0; n < (pass ? 0 : 420); n++) { const z = start + rnd(0, SIZE), k = rnd(.6, 1.6); put(G.grass, M.grass, roadX(z) + side() * rnd(10, 34), .3 * k, z, k, k, k); }
   const wires = [];
   for (let z = start; z < start + SIZE; z += 30) {
-    put(G.pole, M.pole, roadX(z) - 11.8, 4, z); put(G.box, M.pole, roadX(z) - 11.8, 7.6, z, 1.8, .14, .14);
+    if (z < 80 || z > END - 80) continue; put(G.pole, M.pole, roadX(z) - 11.8, 4, z); put(G.box, M.pole, roadX(z) - 11.8, 7.6, z, 1.8, .14, .14);
     if (!circle(z) && !circle(z + 30)) for (const w of [-.8, .8]) for (let k = 0; k < 5; k++) for (const t of [k / 5, (k + 1) / 5]) { const q = z + 30 * t; wires.push(roadX(q) - 11.8 + w, roadY(q) + 7.7 - 2.4 * t * (1 - t), q); }
   }
   const lines = new T.BufferGeometry(); lines.setAttribute('position', new T.Float32BufferAttribute(wires, 3));

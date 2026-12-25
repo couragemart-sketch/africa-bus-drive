@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { roadX, roadY, flyAt, zoneAt, leg, END } from './route.js';
 import { ready, model, POOLS } from './assets.js';
-import { LANE, MEDIAN, ROUNDABOUT, bulge } from './mutare.js';
+import { LANE, MEDIAN, ROUNDABOUT, ROUNDABOUT2, bulge } from './mutare.js';
 import { loadCars, dressCar } from '../car-fleet.js';
 const glass = new T.MeshPhongMaterial({ color: 0x1b3440 }), black = new T.MeshPhongMaterial({ color: 0x111111 });
 const cube = new T.BoxGeometry(1, 1, 1), tyre = new T.CylinderGeometry(.4, .4, .3, 10); tyre.rotateZ(Math.PI / 2);
@@ -57,7 +57,7 @@ export function createTraffic(scene) {
       if (!['wood', 'kopje', 'pass'].includes(zoneAt(c.z))) v *= .7;
       // Slow before bends: limit lateral acceleration using the curve 25 m ahead.
       for (const d of [8, 25]) { const q = c.z + d * c.dir, k = Math.abs(roadX(q + 4) - 2 * roadX(q) + roadX(q - 4)) / 16; v = Math.min(v, Math.max(6, Math.sqrt(2.2 / (k + 1e-4)))); }
-      if (Math.abs(u - ROUNDABOUT) < 40) v = Math.min(v, 6);
+      if (Math.abs(u - ROUNDABOUT) < 40 || Math.abs(u - ROUNDABOUT2) < 40) v = Math.min(v, 6);
       if (Math.abs(u - 3050) < 60) v = Math.min(v, 5);
       // Overtake: signal first, then move only when the other lane has a safe gap.
       if (c.want === c.lane && !c.stop) {
@@ -135,8 +135,8 @@ export function createTraffic(scene) {
     return hit;
   }
   // Back streets behind the CBD, with their own slow traffic. u = metres from Harare, d = distance from the main road.
-  const STREETS = [[-75, 4740, 5100], [-105, 4740, 5100], [75, 5020, 5190], [105, 5020, 5190]];
-  const CROSS = [[-105, 4740], [-105, 4900], [-105, 5060], [105, 5030], [105, 5180]];
+  const STREETS = [[75, 4860, 5190], [105, 4860, 5190], [-75, 5015, 5100], [-105, 5015, 5100]];
+  const CROSS = [[105, 4900], [105, 5060], [105, 5180], [-105, 5060]];
   const town = new T.Group(), tar = new T.MeshLambertMaterial({ color: 0x3a3d40, side: T.DoubleSide }), dash = new T.MeshLambertMaterial({ color: 0xe8e8de, side: T.DoubleSide });
   const place = (d, u) => { const z = leg ? END - u : u; return [roadX(z) + (leg ? -d : d), roadY(z) - flyAt(z), z]; };
   const patch = (d0, d1, u0, u1, lift, m) => {
@@ -165,25 +165,26 @@ export function createTraffic(scene) {
     let stop = 0; while (stop < len && Math.abs(curve.getPointAt(stop / len).x) > 16.5) stop += .5;
     return { curve, len, stop };
   };
-  const ringCars = [[1, -1, 0], [-1, 1, .15], [1, 1, .5], [-1, -1, .65]].map(([a, b, start], i) => {
-    const path = route(a, b); return { ...path, mesh: car(i + 1), s: path.len * start, v: 0, at: new T.Vector3(), dir: new T.Vector3() };
-  });
+  const ringCars = [ROUNDABOUT, ROUNDABOUT2].flatMap(centre => [[1, -1, 0], [-1, 1, .15], [1, 1, .5], [-1, -1, .65]].map(([a, b, start], i) => {
+    const path = route(a, b); return { ...path, centre, mesh: car(i + 1), s: path.len * start, v: 0, at: new T.Vector3(), dir: new T.Vector3() };
+  }));
   const sample = c => { const t = Math.min(1, c.s / c.len); c.curve.getPointAt(t, c.at); c.curve.getTangentAt(t, c.dir); };
   ringCars.forEach(sample);
   function roundabout(dt, bus) {
-    const busAt = { x: (bus.x - roadX(bus.z)) * (leg ? -1 : 1), z: (leg ? END - bus.z : bus.z) - ROUNDABOUT };
+    const at = { x: (bus.x - roadX(bus.z)) * (leg ? -1 : 1), u: leg ? END - bus.z : bus.z };
     const ahead = (c, p, reach) => { const x = p.x - c.at.x, z = p.z - c.at.z, f = x * c.dir.x + z * c.dir.z; return f > 0 && f < reach && Math.abs(x * c.dir.z - z * c.dir.x) < 3; };
-    const main = cars.some(m => m.mesh.visible && Math.abs((leg ? END - m.z : m.z) - ROUNDABOUT) < 24);
     for (const c of ringCars) {
-      let go = !ahead(c, busAt, 10) && !ringCars.some(o => o !== c && ahead(c, o.at, 8));
+      const busAt = { x: at.x, z: at.u - c.centre }, near = ringCars.filter(o => o.centre === c.centre);
+      const main = cars.some(m => m.mesh.visible && Math.abs((leg ? END - m.z : m.z) - c.centre) < 24);
+      let go = !ahead(c, busAt, 10) && !near.some(o => o !== c && ahead(c, o.at, 8));
       // Give way at the line to anything already on the roundabout, the main road, or the player.
-      if (go && c.s < c.stop && c.s + 1.5 >= c.stop) go = !main && Math.hypot(busAt.x, busAt.z) > 24 && !ringCars.some(o => o !== c && Math.hypot(o.at.x, o.at.z) < 14 && o.s >= o.stop);
+      if (go && c.s < c.stop && c.s + 1.5 >= c.stop) go = !main && Math.hypot(busAt.x, busAt.z) > 24 && !near.some(o => o !== c && Math.hypot(o.at.x, o.at.z) < 14 && o.s >= o.stop);
       c.v = go ? Math.min(7, c.v + 3 * dt) : 0;
-      const spot = () => place(c.at.x, ROUNDABOUT + c.at.z), was = c.s, from = spot();
+      const spot = () => place(c.at.x, c.centre + c.at.z), was = c.s, from = spot();
       c.s += c.v * dt; if (c.s >= c.len) c.s = 0;
       sample(c);
       if (solid(c, bus, from, spot(), dt)) { c.s = was; c.v = 0; sample(c); }
-      const p = place(c.at.x, ROUNDABOUT + c.at.z), q = place(c.at.x + c.dir.x, ROUNDABOUT + c.at.z + c.dir.z);
+      const p = place(c.at.x, c.centre + c.at.z), q = place(c.at.x + c.dir.x, c.centre + c.at.z + c.dir.z);
       c.mesh.position.set(p[0], p[1] + .05, p[2]); c.mesh.rotation.y = Math.atan2(q[0] - p[0], q[2] - p[2]);
     }
   }

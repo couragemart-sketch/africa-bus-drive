@@ -1,19 +1,19 @@
 import * as T from 'three';
 import { roadX, roadY, flyAt, leg, END, stops } from './route.js';
-import { ROUNDABOUT, DUAL_FROM } from './mutare.js';
+import { ROUNDABOUT, ROUNDABOUT2, DUAL_FROM } from './mutare.js';
 // [u, sides]: 2 = signalled crossroads, 1 / -1 = T-junction
 export const JUNCTIONS = [[580, 1], [1480, -1], [2040, 1], [2490, -1], [3380, 1], [3990, -1], [4700, 1], [4735, -1], [4820, 2], [4900, 2]];
 const basic = c => new T.MeshLambertMaterial({ color: c, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
 const PAINT = basic(0xe8e8de), KERB = basic(0xa9a9a2), RAIL = basic(0x8d949a), ROAD = basic(0x47494b);
 export function mutareDecor(start, size, { asset, put, box, mat, sign, group }) {
   const z = u => (leg ? END - u : u), inside = v => v >= start && v < start + size;
-  const U = v => (leg ? END - v : v), gap = u => Math.abs(u - ROUNDABOUT) < 30 || JUNCTIONS.some(j => Math.abs(u - j[0]) < 9);
+  const U = v => (leg ? END - v : v), gap = u => Math.abs(u - ROUNDABOUT) < 30 || Math.abs(u - ROUNDABOUT2) < 30 || JUNCTIONS.some(j => Math.abs(u - j[0]) < 11);
   const quads = (p, m) => { if (!p.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); group.add(new T.Mesh(g, m)); };
   // Strip that follows the spline: between offsets a..b at heights ya..yb.
   const strip = (a, b, ya, yb, m, keep, step = 3, len = step) => {
     const p = [];
     for (let v = start; v < start + size; v += step) {
-      if (!keep(U(v))) continue;
+      if (!keep(U(v)) || !keep(U(v + len))) continue;
       const w = v + len, A = [roadX(v) + a, roadY(v) + ya, v], B = [roadX(v) + b, roadY(v) + yb, v], C = [roadX(w) + a, roadY(w) + ya, w], D = [roadX(w) + b, roadY(w) + yb, w];
       p.push(...A, ...C, ...B, ...B, ...C, ...D);
     }
@@ -29,6 +29,7 @@ export function mutareDecor(start, size, { asset, put, box, mat, sign, group }) 
   if (inside(z(5070))) for (const d of [-1, 1]) put(box, mat.pole, roadX(z(5070)), .05 - flyAt(z(5070)), z(5070) + d, 90, .15, .18);
   // Side roads with filleted kerb returns, stop lines and zebra crossings.
   for (const [u, sides] of JUNCTIONS) {
+    if (Math.abs(u - ROUNDABOUT2) < 35) continue;
     const v = z(u); if (!inside(v)) continue;
     const x = roadX(v), y = roadY(v) + .06;
     for (const s of sides === 2 ? [1, -1] : [sides * (leg ? -1 : 1)]) {
@@ -41,8 +42,8 @@ export function mutareDecor(start, size, { asset, put, box, mat, sign, group }) 
     if (sides === 2) for (const d of [-9, 9]) put(box, mat.white, roadX(v + d) + Math.sign(d) * -4.6, .1, v + d, 7.4, .03, .35);
   }
   // Dublin Road roundabout: two lanes, splitter islands, yield lines.
-  if (inside(z(ROUNDABOUT))) {
-    const v = z(ROUNDABOUT), x = roadX(v), y = roadY(v);
+  for (const R of [ROUNDABOUT, ROUNDABOUT2]) if (inside(z(R))) {
+    const v = z(R), x = roadX(v), y = roadY(v);
     const flat = (g, m, h, dx = 0, dz = 0) => { const o = new T.Mesh(g.rotateX(-Math.PI / 2), m); o.position.set(x + dx, y + h, v + dz); group.add(o); };
     flat(new T.CircleGeometry(16, 48), ROAD, .08); flat(new T.CircleGeometry(5.5, 32), mat.leaf, .35); flat(new T.RingGeometry(5.5, 6.2, 32), KERB, .36);
     for (let k = 0; k < 20; k++) flat(new T.RingGeometry(10.6, 10.8, 4, 1, k * Math.PI / 10, .18), PAINT, .11);
@@ -59,13 +60,14 @@ export function mutareDecor(start, size, { asset, put, box, mat, sign, group }) 
     const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2), ROAD); m.position.set(roadX(s.z), roadY(s.z) + .05, s.z); group.add(m);
   }
   // Roundabout exits (seen leaving Sakubva): right to industry, left to the suburb.
-  if (inside(z(ROUNDABOUT))) {
-    const v = z(ROUNDABOUT), x = roadX(v), y = roadY(v), left = leg ? 1 : -1, side = v + (leg ? 1 : -1) * 13;
+  for (const R of [ROUNDABOUT, ROUNDABOUT2]) if (inside(z(R))) {
+    const v = z(R), x = roadX(v), y = roadY(v), left = leg ? 1 : -1, side = v + (leg ? 1 : -1) * 13;
     for (const s of [1, -1]) {
       const sh = new T.Shape().moveTo(13 * s, -9).quadraticCurveTo(16 * s, -4.5, 24 * s, -4.5).lineTo(85 * s, -4.5).lineTo(85 * s, 4.5).lineTo(24 * s, 4.5).quadraticCurveTo(16 * s, 4.5, 13 * s, 9);
       const m = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2), ROAD); m.position.set(x, y + .06, v); group.add(m);
       for (let d = 20; d < 82; d += 6) put(box, mat.white, x + s * d, .12, v, 3, .03, .18);
     }
+    if (R === ROUNDABOUT2) continue;
     const dir = leg ? 1 : -1;
     [36, 70].forEach((d, n) => asset(n ? 'industrial_area_2' : 'industrial_area', x - left * d, v + dir * 22, dir > 0 ? Math.PI : 0, .45));
     for (const d of [30, 52]) asset('white_pickup_3', x - left * d, v + dir * 8, Math.PI / 2);

@@ -2,9 +2,9 @@
 import * as T from 'three';
 import './snow.js'; // must load first: it sets the ground shader hook that warp.js extends
 import { leg, END, roadX } from './route.js';
-const A = 4900, B = 5215, H = 40, U0 = 4800, STEP = 5, N = 101;
+const C = 4740, A = 4900, B = 5215, H = 40, U0 = 4640, STEP = 8, N = 101;
 const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const phi = u => Math.PI / 2 * (ss(A - H, A + H, u) - ss(B - H, B + H, u));
+const phi = u => Math.PI / 2 * (ss(C - H, C + H, u) - ss(A - H, A + H, u) - ss(B - H, B + H, u));
 const centre = u => leg ? -roadX(END - u) : roadX(u);
 const LEG = { value: 0 }, TABLE = { value: [] }, K = { value: 0 };
 let built = -1;
@@ -26,11 +26,11 @@ vec2 bendRoad(vec2 q) {
   float f = min((u - ${U0}.) / ${STEP}., ${N - 1}.); int i = int(min(floor(f), ${N - 2}.));
   vec3 p = mix(uPath[i], uPath[i + 1], f - float(i));
   p.y += max(0., u - ${U0 + (N - 1) * STEP}.);
-  float a = 1.5707963 * (smoothstep(${A - H}., ${A + H}., u) - smoothstep(${B - H}., ${B + H}., u));
+  float a = 1.5707963 * (smoothstep(${C - H}., ${C + H}., u) - smoothstep(${A - H}., ${A + H}., u) - smoothstep(${B - H}., ${B + H}., u));
   float d = x - mix(uK, p.z, smoothstep(${U0}., ${U0 + 40}., u));
   // Squeeze scenery on the inside of each corner so it cannot fold over.
-  for (int n = 0; n < 2; n++) {
-    float c = n == 0 ? ${A}. : ${B}., k = n == 0 ? 1. : -1., e = d * k;
+  for (int n = 0; n < 3; n++) {
+    float c = n == 0 ? ${C}. : n == 1 ? ${A}. : ${B}., k = n == 0 ? 1. : -1., e = d * k;
     if (e > 18.) d = mix(d, k * (28. - 10. * exp((18. - e) / 10.)), 1. - smoothstep(40., 100., abs(u - c)));
   }
   vec2 w = vec2(uK + p.x + cos(a) * d, p.y - sin(a) * d);
@@ -72,7 +72,7 @@ let near = false;
 T.Frustum.prototype.intersectsObject = function (o) { return near || sees.call(this, o); };
 const q = new T.Quaternion(), UP = new T.Vector3(0, 1, 0);
 export function bendCamera(cam) {
-  near = (leg ? END - cam.position.z : cam.position.z) > 4400;
+  near = (leg ? END - cam.position.z : cam.position.z) > 4300;
   cam.quaternion.premultiply(q.setFromAxisAngle(UP, warpPoint(cam.position)));
 }
 // Turn callouts. Android's web view often has no speech, so a banner and beep always show.
@@ -82,7 +82,7 @@ let muted = false, said = '', ctx;
 banner.onclick = () => { muted = !muted; window.speechSynthesis?.cancel(); };
 export function callTurns(z) {
   const u = leg ? END - z : z;
-  const turns = leg ? [[B, 'left'], [A, 'right']] : [[A, 'left'], [B, 'right']];
+  const turns = leg ? [[B, 'left'], [A, 'left'], [C, 'right']] : [[C, 'left'], [A, 'right'], [B, 'right']];
   const next = turns.find(([c]) => { const d = leg ? u - c : c - u; return d > -10 && d < 110; });
   banner.style.display = next ? 'block' : 'none';
   if (!next) { said = ''; return; }
