@@ -130,7 +130,7 @@ export function createTraffic(scene) {
     let hit = 0;
     const n = Math.max(1, Math.ceil(Math.min(dt, .05) * 60));
     for (let i = 0; i < n; i++) hit = Math.max(hit, step(Math.min(dt, .05) / n || .001, bus));
-    streets(Math.min(dt, .05), bus);
+    bumped = 0; streets(Math.min(dt, .05), bus); hit = Math.max(hit, bumped);
     lights.forEach((l, i) => { const z = leg ? END - marks[i] : marks[i]; l.g.position.set(roadX(z), roadY(z), z); l.bulb.color.setHex(clock % 20 > 12 ? 0xff2a1a : 0x22dd44); });
     return hit;
   }
@@ -179,8 +179,10 @@ export function createTraffic(scene) {
       // Give way at the line to anything already on the roundabout, the main road, or the player.
       if (go && c.s < c.stop && c.s + 1.5 >= c.stop) go = !main && Math.hypot(busAt.x, busAt.z) > 24 && !ringCars.some(o => o !== c && Math.hypot(o.at.x, o.at.z) < 14 && o.s >= o.stop);
       c.v = go ? Math.min(7, c.v + 3 * dt) : 0;
+      const spot = () => place(c.at.x, ROUNDABOUT + c.at.z), was = c.s, from = spot();
       c.s += c.v * dt; if (c.s >= c.len) c.s = 0;
       sample(c);
+      if (solid(c, bus, from, spot(), dt)) { c.s = was; c.v = 0; sample(c); }
       const p = place(c.at.x, ROUNDABOUT + c.at.z), q = place(c.at.x + c.dir.x, ROUNDABOUT + c.at.z + c.dir.z);
       c.mesh.position.set(p[0], p[1] + .05, p[2]); c.mesh.rotation.y = Math.atan2(q[0] - p[0], q[2] - p[2]);
     }
@@ -194,7 +196,10 @@ export function createTraffic(scene) {
       const s = c.side, w = s * 2.2, at = c.d * s, gapTo = d => (c.d - d) * s;
       let go = !(Math.abs(busW - w) < 6 && gapTo(busD) > 0 && gapTo(busD) < 11) && !crossCars.some(o => o !== c && o.side === s && gapTo(o.d) > 0 && gapTo(o.d) < 8);
       if (at > 14 && at - 9 * dt <= 14 && !green) go = false;
-      c.v = go ? Math.min(9, c.v + 6 * dt) : 0; c.d -= s * c.v * dt;
+      c.v = go ? Math.min(9, c.v + 6 * dt) : 0;
+      const was = c.d, from = place(c.d, 4900 + w);
+      c.d -= s * c.v * dt;
+      if (solid(c, bus, from, place(c.d, 4900 + w), dt)) { c.d = was; c.v = 0; }
       if (c.d * s < -58) c.d = s * 58;
       const p = place(c.d, 4900 + w), q = place(c.d - s, 4900 + w);
       c.mesh.position.set(p[0], p[1] + .07, p[2]); c.mesh.rotation.y = Math.atan2(q[0] - p[0], q[2] - p[2]);
@@ -224,6 +229,25 @@ export function createTraffic(scene) {
     }
   }
   update.cars = cars;
+  let bumped = 0;
+  // Distance from a point to the centre line of the player's bus.
+  const reachBus = (bus, x, z) => {
+    const h = Math.max(0, bus.len / 2 - 1.2), fx = Math.sin(bus.h), fz = Math.cos(bus.h);
+    const t = Math.max(-h, Math.min(h, (x - bus.x) * fx + (z - bus.z) * fz));
+    return Math.hypot(x - bus.x - fx * t, z - bus.z - fz * t);
+  };
+  // A town car is solid: it will not move into the bus, and the bus cannot drive into it. Backing away stays free.
+  function solid(c, bus, from, to, dt) {
+    c.cool = Math.max(0, (c.cool || 0) - dt);
+    const near = reachBus(bus, to[0], to[2]);
+    if (near >= 2.4) return false;
+    const toward = bus.v * (Math.sin(bus.h) * (from[0] - bus.x) + Math.cos(bus.h) * (from[2] - bus.z)) > 0;
+    if (toward) {
+      if (c.cool <= 0 && Math.abs(bus.v) > .5) { bumped = Math.max(bumped, Math.abs(bus.v)); c.cool = 1.5; }
+      bus.v = 0;
+    }
+    return near < reachBus(bus, from[0], from[2]) + .001;
+  }
   // Swap the placeholder pickups for the GLB models, keeping their lamps.
   ready.then(() => cars.slice(9, 12).forEach((c, n) => {
     const body = model(POOLS.pickup[n]);
