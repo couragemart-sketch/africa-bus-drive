@@ -45,3 +45,4 @@ jobs:
         with:
           name: africa-bus-drive-${{ github.run_number }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
