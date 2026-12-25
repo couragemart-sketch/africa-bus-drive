@@ -85,7 +85,7 @@ function build(i) {
   const drive = (bx, z, edge) => { const d = bx - roadX(z), len = Math.abs(d) - 9 - edge; if (len > .5 && len < 16 && flyAt(z) < .3) put(G.box, TAR, roadX(z) + Math.sign(d) * (9 + len / 2), .0, z, len, .06, 3.2); };
   const house = (x, z, n, sx = 5, sz = 4, y = 0) => { if (!y) drive(x, z, sx / 2); put(G.box, WALLS[n % 4], x, y + 1.4, z, sx, 2.8, sz); put(G.roof, TIN[n % 3], x, y + 3.5, z, sx + 1, 1.5, sz + 1); };
   const u0 = leg ? END - start - SIZE : start, pass = u0 < 4680 && u0 + SIZE > 4300;
-  group.add(grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: 26 }, (_, n) => start + n * 12), (d, z) => [roadX(z) + d, roadY(z) - flyAt(z) + terr(roadX(z) + d, z) - .12, z, biome(d, z)], LAND), ribbon(start, 21, 0, gravel), ribbon(start, 17, .04, asphalt));
+  group.add(grid([-250, -90, -58, -30, -12, 12, 30, 60, 100, 250], Array.from({ length: SIZE / 6 + 1 }, (_, n) => start + n * 6), (d, z) => [roadX(z) + d, roadY(z) - flyAt(z) + terr(roadX(z) + d, z) - .12, z, biome(d, z)], LAND), ribbon(start, 21, 0, gravel), ribbon(start, 17, .04, asphalt));
   mutareDecor(start, SIZE, { asset, put, box: G.box, mat: { ...M, tar: TAR }, sign, group });
   if (pass) for (let n = 0; n < 420; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (n % 2 ? 1 : -1) * rnd(14, 90), k = rnd(.7, 1.5); if (!leg && z > 4930 && z < 5140 && x > roadX(z)) continue; put(G.leaf, n % 3 ? M.leaf : RIDGE, x, terr(x, z) + 1.4 * k, z, k, k * .7, k); }
   if (pass) for (let n = 0; n < 26; n++) { const z = start + rnd(0, SIZE), x = roadX(z) + (leg ? 1 : -1) * rnd(55, 130); if (terr(x, z) < -6) house(x, z, n, 4, 5, terr(x, z)); }
