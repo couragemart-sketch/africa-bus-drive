@@ -64,7 +64,7 @@ export function createTraffic(scene) {
       }
       if (c.want !== c.lane && (c.wait -= dt) <= 0) {
         const there = scan(c, laneX(c, c.want), bus);
-        if (there.ahead > 5 && there.behind > 8) { c.lane = c.want; c.calm = 0; } else if (c.wait < -3) c.want = c.lane;
+        if (there.ahead > 10 && there.behind > 12) { c.lane = c.want; c.calm = 0; } else if (c.wait < -3) c.want = c.lane;
       }
       if (!c.stop && c.len < 6 && Math.abs(c.z - bus.z) > 220 && Math.random() < dt * .006) c.stop = 14;
       let target = laneX(c, c.lane) - ring(c);
@@ -134,6 +134,8 @@ export function createTraffic(scene) {
     const body = model(POOLS.pickup[n]);
     if (!body.children.length) return;
     const lamps = c.mesh.userData.lamps.map(l => l[0]);
+    const paint = [0x8ecbea, 0xd4b06a, 0xc0392b][n];
+    body.children.forEach(p => { p.material = p.material.clone(); p.material.color.setHex(paint); });
     c.mesh.clear(); c.mesh.add(body, ...lamps);
   }));
   return update;

@@ -74,10 +74,10 @@ const views = [[1.45, 2], [-1.45, 2], [0, 0]].map(([x, side]) => {
   edge.scale.set(1.06, 1.1, 1); edge.renderOrder = -1; q.add(edge); over.add(q); return { rt, q, x, side };
 });
 function drawMirrors() {
-  const show = mode > 0 ? mirrors : 0, W = innerWidth, H = innerHeight;
+  const show = mode > 0 && panel.style.display !== 'block' ? mirrors : 0, W = innerWidth, H = innerHeight;
   if (!show) return;
   const mr = map.getBoundingClientRect(), lr = rect('#tl'), h = Math.max(36, Math.min(64, rect('#br').top - mr.bottom - 10));
-  const boxes = [[rect('#bl').left, rect('#bl').top - 62, 96, 56], [rect('#br').right - 96, rect('#br').top - 62, 96, 56], [W / 2 - 80, rect('#tr').bottom + 8, 160, 48]];
+  const boxes = [[lr.left, rect('#tl').bottom + 8, 96, 56], [mr.left - 104, mr.top, 96, 56], [W / 2 - 80, rect('#tr').bottom + 8, 160, 48]];
   views.forEach((v, n) => { const [x, y, w, h] = boxes[n]; v.q.visible = v.side || show === 2; v.q.position.set(x + w / 2, H - y - h / 2, 0); v.q.scale.set(w, h, 1); });
   const n = (frame >> 1) % (show === 2 ? 3 : 2), v = views[n];
   if (frame % 2 === 0) {
@@ -93,7 +93,7 @@ const dash = document.createElement('canvas'); dash.width = 720; dash.height = 1
 dash.style.cssText = 'position:fixed;z-index:1;pointer-events:none;top:auto;right:auto;left:50%;bottom:4px;width:360px;height:80px;transform:translateX(-50%)';
 document.body.append(dash);
 function drawDash(gas) {
-  dash.style.display = mode === 1 ? 'block' : 'none';
+  dash.style.display = mode === 1 && panel.style.display !== 'block' ? 'block' : 'none';
   if (mode !== 1) return;
   const g = dash.getContext('2d'), v = Math.abs(s.v), rpm = 800 + (v % 6.5) / 6.5 * 1700 + (gas ? 400 : 0);
   g.clearRect(0, 0, 720, 160); g.fillStyle = '#10161bee'; g.beginPath(); g.roundRect(0, 0, 720, 160, 60); g.fill();
@@ -179,7 +179,8 @@ function chime() {
 function sound(gas, horn) {
   if (!A) return;
   const t = A.ctx.currentTime, to = (p, v) => p.setTargetAtTime(v, t, .08);
-  const v = Math.abs(s.v), gear = Math.min(4, Math.floor(v / 6.5)), rev = Math.min(1, (v - gear * 6.5) / 6.5), f = 34 + rev * 45 + gear * 4 + (gas ? 8 : 0);
+  const v = Math.abs(s.v), gear = Math.min(4, Math.floor(v / 6.5)), rev = Math.min(1, (v - gear * 6.5) / 6.5), size = Math.max(.55, Math.min(1.3, s.len / 11)), f = (34 + rev * 45 + gear * 4 + (gas ? 8 : 0)) / Math.sqrt(size);
+  to(A.rumble.gain, .11 * size * size);
   // Chase cam hears the open road; cockpit and cabin are muffled with more body rumble.
   to(A.cabin.frequency, [7000, 1500, 800][mode]);
   A.voices.forEach(x => to(x.o.frequency, f * x.ratio));
@@ -191,7 +192,7 @@ function sound(gas, horn) {
     if (high) { to(high.g.gain, .5 * mix); to(high.p.playbackRate, .75 + rev * .6 + gear * .05); }
   }
   to(A.rumble.gain, [.08, .16, .3][mode] + v * .003);
-  to(A.whistle.frequency, 900 + rev * 1800); to(A.turbo.gain, gas && v > 4 ? [.012, .008, .003][mode] : 0);
+  to(A.whistle.frequency, 900 + rev * 1800); to(A.turbo.gain, 0);
   to(A.tyres.gain, Math.min(.25, v * .009) * [1, .7, .55][mode]);
   to(A.rain.gain, env.raining() ? [.08, .12, .16][mode] : 0);
   const sample = A.files.horn;
@@ -283,7 +284,7 @@ function loop(now) {
   const done = terminus && stopped && !save.pax;
   panel.style.display = done ? 'block' : 'none';
   if (done) {
-    $('#tmsg').textContent = `${stops[lastStop].name} terminus. Cash $${save.cash}. Fuel ${Math.round(save.fuel)}%, condition ${Math.round(save.cond)}%. Round trips ${Math.floor(save.legs / 2)}, safety ${save.rating}%.`;
+    $('#tmsg').textContent = `${stops[lastStop].name} terminus. Cash $${save.cash}. Fuel ${Math.round(save.fuel)}%, bus condition ${Math.round(save.cond)}% (100% is fully repaired). Round trips ${Math.floor(save.legs / 2)}, driving safety score ${save.rating}%.`;
     $('[data-t=paint]').textContent = `Paint: ${PAINT[save.paint][0]}`;
     $('[data-t=fuel]').textContent = price.fuel() ? `Refuel $${price.fuel()}` : 'Tank full'; $('[data-t=fix]').textContent = price.fix() ? `Repair $${price.fix()}` : 'No damage';
     $('[data-t=turn]').textContent = `Turn around for ${stops[0].name}`;
@@ -291,11 +292,21 @@ function loop(now) {
   sound(gas, input.horn); minimap(); fit();
   low.style.display = !test && save.fuel < 20 && !done && garage.style.display === 'none' ? 'block' : 'none';
   low.textContent = `Fuel ${Math.round(save.fuel)}%. Refuel Now $${price.fuel()}` + (save.cash < price.fuel() ? ` (you have $${save.cash}: part fill)` : '');
-  for (const [t, on] of [['left', s.signal === 1], ['right', s.signal === -1], ['hazard', s.hazard], ['park', s.park], ['D', s.gear === 'D'], ['N', s.gear === 'N'], ['R', s.gear === 'R']]) $(`[data-t=${t}]`).classList.toggle('on', on);
+  for (const [t, on] of [['left', s.signal === 1], ['right', s.signal === -1], ['hazard', s.hazard], ['park', s.park], ['lights', s.lights > 0], ['D', s.gear === 'D'], ['N', s.gear === 'N'], ['R', s.gear === 'R']]) $(`[data-t=${t}]`).classList.toggle('on', on);
   auto += dt; if (auto > 3) { auto = 0; store(); }
   $('#hud').textContent = `${Math.round(Math.abs(s.v) * 3.6)} km/h | ${save.pax} aboard | $${save.cash} | fuel ${Math.round(save.fuel)}% | ${stops[stops.length - 1].name} ${Math.round(kmLeft(s.z))} km. ${note}${env.dark() && !s.lights ? ' Turn your headlights on.' : ''}`;
   models.update(dt, model().id, mode, i >= 0 && stopped, garage.style.display !== 'none');
   if (mode === 1) models.eye(cam);
-  ren.render(scene, cam); frame++; drawMirrors(); drawDash(gas); requestAnimationFrame(loop);
+  ren.render(scene, cam); frame++; drawMirrors(); drawDash(gas); debug(); requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+// QA overlay: tap the status box to show or hide it.
+const qa = document.body.appendChild(document.createElement('div'));
+qa.style.cssText = 'position:fixed;z-index:4;left:50%;top:30%;transform:translateX(-50%);background:#000b;padding:6px;display:none;pointer-events:none';
+document.getElementById('hud').onclick = () => qa.style.display = qa.style.display === 'none' ? 'block' : 'none';
+let qaT = performance.now(), fps = 60;
+function debug() {
+  const now = performance.now(); fps += (1000 / Math.max(1, now - qaT) - fps) * .05; qaT = now;
+  if (qa.style.display !== 'none') qa.textContent = `${Math.round(fps)} fps | AI ${traffic.cars.filter(c => c.mesh.visible).length} | ${document.querySelector('[data-t=rain]').textContent} | route z ${Math.round(s.z)}`;
+}
