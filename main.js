@@ -1,3 +1,4 @@
+import { warpPoint, bendCamera, callTurns } from './warp.js';
 import * as T from 'three';
 import { stops, roadX, roadY, END, leg, setLeg, zoneAt, kmLeft } from './route.js';
 import { createWorld } from './world.js';
@@ -83,7 +84,7 @@ function drawMirrors() {
   if (frame % 2 === 0) {
     const eye = new T.Vector3(v.x * 1.2, v.side ? 1.9 : model().h + .6, v.side ? s.len / 2 - .8 : -s.len / 2 - .4), look = new T.Vector3(v.x * 4.5, 1.2, -40);
     bus.mesh.updateMatrixWorld(true); bus.mesh.localToWorld(eye); bus.mesh.localToWorld(look);
-    rear.position.copy(eye); rear.lookAt(look);
+    rear.position.copy(eye); rear.lookAt(look); bendCamera(rear);
     bus.cab.visible = false; ren.setRenderTarget(v.rt); ren.render(scene, rear); ren.setRenderTarget(null); bus.cab.visible = true;
   }
   flat.right = W; flat.top = H; flat.updateProjectionMatrix();
@@ -263,6 +264,7 @@ function loop(now) {
   const impact = traffic(dt, s); if (impact) { if (impact > 2) { save.hits++; save.cond = Math.max(0, save.cond - 5); } burst(.25, 'lowpass', 500, Math.min(.8, .15 + impact * .08)); }
   env.update(dt, s.z, s.x, y, zoneAt(s.z));
   updateCamera(cam, bus, mode); if (mode === 0) cam.position.y += y;
+  bendCamera(cam); callTurns(s.z);
   const lastStop = stops.length - 1, terminus = s.z > END - 40, stopped = Math.abs(s.v) < .5;
   const i = terminus ? lastStop : stops.findIndex(p => Math.abs(p.z - s.z) < 18);
   let note = 'Keep left. Stop beside the town signs.';

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { leg, END } from './route.js';
 import { SNOW, coverSnow } from './snow.js';
+import { warpPoint } from './warp.js';
 // sky, fog colour, fog near/far, light, grip, precipitation
 const W = {
   clear: [0x8fc4ee, 0xb4d2e8, 130, 460, 1.6, 1, 0], golden: [0xf0b878, 0xe8b98a, 120, 440, 1.25, 1, 0],
@@ -42,7 +43,7 @@ export function createEnvironment(scene) {
       scene.fog.near += (near - scene.fog.near) * k; scene.fog.far += (end - scene.fog.far) * k;
       hemi.intensity += ((night ? .4 : light) - hemi.intensity) * k; sun.intensity += ((night ? .2 : light) - sun.intensity) * k;
       far.color.lerp(c.set(night ? 0x111a2a : 0x7391a8).lerp(scene.fog.color, .35), k);
-      hills.position.set(x, y - 6, z); coverSnow(SNOW.value + ((wet === 2 ? 1 : 0) - SNOW.value) * Math.min(1, dt * .25));
+      hills.position.set(x, y - 6, z); warpPoint(hills.position); coverSnow(SNOW.value + ((wet === 2 ? 1 : 0) - SNOW.value) * Math.min(1, dt * .25));
       drops.visible = amount > 0; if (!amount) return;
       pm.color.set(wet === 2 ? 0xffffff : 0xaaccee); pm.size = wet === 2 ? .13 : .12;
       drops.position.set(x, y, z); clock += dt;
