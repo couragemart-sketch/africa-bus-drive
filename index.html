@@ -11,9 +11,18 @@ canvas{position:fixed;inset:0;touch-action:none}
 button{background:#000a;color:#fff;border:2px solid #fff7;border-radius:10px;min-width:44px;height:40px;padding:0 10px;font:inherit;touch-action:none}
 button:active,button.on{background:#e8a317;color:#000}
 .big button{width:88px;height:78px}
+button{transition:transform .08s,box-shadow .12s}
+button:active{transform:scale(.9)}button.on{box-shadow:0 0 10px #e8a317;border-color:#ffd77a}
+#tl .row button,#tr button,#br button{font-size:10px;line-height:1.1;min-width:44px;height:40px;padding:0 5px}
+#tr .row,#br .row{gap:5px}#tr button{min-width:48px}
+button[data-t]::before,#br button::before{display:block;font-size:17px;line-height:19px}
+[data-t=map]::before{content:"🗺"}[data-t=garage]::before{content:"🚌"}[data-t=mirror]::before{content:"🪞"}[data-t=cam]::before{content:"🎥"}[data-t=night]::before{content:"🌙"}[data-t=rain]::before{content:"⛅"}[data-t=reset]::before{content:"↻"}[data-t=lights]::before{content:"💡"}
+[data-t=park]::before{content:"🅿"}[data-k=horn]::before{content:"📯"}[data-k=brake]::before{content:"⛔"}[data-k=gas]::before{content:"▲"}
+#tl [data-t=left],#tl [data-t=right],#tl [data-t=hazard],#br [data-t=D],#br [data-t=N],#br [data-t=R]{font-size:18px}
+#br .big button{width:82px;height:74px;font-size:13px}#bl button{font-size:30px}
 </style></head><body>
 <div class="col" id="tl"><div id="hud"></div><div class="row"><button data-t="left">⬅</button><button data-t="hazard">⚠</button><button data-t="right">➡</button><button data-t="lights">Lights off</button></div></div>
 <div class="col" id="tr"><div class="row"><button data-t="cam">Camera</button><button data-t="night">Night</button><button data-t="rain">Sky: auto</button><button data-t="reset">Restart</button></div></div>
-<div class="col big" id="bl"><div class="row"><button data-k="left">Left</button><button data-k="right">Right</button></div></div>
+<div class="col big" id="bl"><div class="row"><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div></div>
 <div class="col" id="br"><div class="row"><button data-t="D">D</button><button data-t="N">N</button><button data-t="R">R</button><button data-t="park">P brake</button><button data-k="horn">Horn</button></div><div class="row big"><button data-k="brake">Brake</button><button data-k="gas">Drive</button></div></div>
 <script src="main.js"></script></body></html>

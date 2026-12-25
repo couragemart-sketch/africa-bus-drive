@@ -259,7 +259,7 @@ function loop(now) {
   const y = roadY(s.z);
   bus.mesh.position.y = y; bus.mesh.rotation.x = -(roadY(s.z + 2) - roadY(s.z - 2)) / 4;
   world(s.z);
-  if (traffic(dt, s)) { s.v = 0; save.hits++; save.cond = Math.max(0, save.cond - 5); burst(.5, 'lowpass', 500, .8); }
+  const impact = traffic(dt, s); if (impact) { if (impact > 2) { save.hits++; save.cond = Math.max(0, save.cond - 5); } burst(.25, 'lowpass', 500, Math.min(.8, .15 + impact * .08)); }
   env.update(dt, s.z, s.x, y, zoneAt(s.z));
   updateCamera(cam, bus, mode); if (mode === 0) cam.position.y += y;
   const lastStop = stops.length - 1, terminus = s.z > END - 40, stopped = Math.abs(s.v) < .5;

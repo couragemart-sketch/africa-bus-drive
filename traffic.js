@@ -28,7 +28,7 @@ export function createTraffic(scene) {
   const marks = [580, 1480, 2040, 2490, 3380, 3990, 4820, 4900], road = new T.MeshLambertMaterial({ color: 0x3a3d40 });
   const lights = marks.map(() => { const g = new T.Group(), bulb = new T.MeshBasicMaterial();
     
-    for (const x of [-9.6, 9.6]) { const p = new T.Mesh(cube, black); p.scale.set(.2, 4, .2); p.position.set(x, 2, Math.sign(x) * -5); const l = new T.Mesh(cube, bulb); l.scale.set(.6, .6, .6); l.position.set(x, 4.2, p.position.z); g.add(p, l); }
+    for (const x of [-9.6, 9.6]) { const p = new T.Mesh(cube, black); p.scale.set(.14, 4, .14); p.position.set(x, 2, Math.sign(x) * -5); const l = new T.Mesh(cube, bulb); l.scale.set(.26, .26, .48); l.position.set(x, 4.45, p.position.z); const box = new T.Mesh(cube, black); box.scale.set(.46, 1.1, .42); box.position.set(x, 4.2, p.position.z); g.add(p, box, l); }
     scene.add(g); return { g, bulb }; });
   // Keep left: lane 0 is the outer (slow) lane, lane 1 the inner passing lane beside the median.
   const ring = c => c.dir * 6 * bulge(leg ? END - c.z : c.z);
@@ -46,7 +46,7 @@ export function createTraffic(scene) {
     return { ahead, behind, lead };
   }
   function step(dt, bus) {
-    let hit = false; clock += dt;
+    let hit = 0; clock += dt;
     for (const c of cars) {
       const u = leg ? END - c.z : c.z, here = scan(c, laneX(c, c.lane), bus);
       let v = c.cruise;
@@ -79,7 +79,7 @@ export function createTraffic(scene) {
       c.evade = danger ? 2.5 : Math.max(0, (c.evade || 0) - dt);
       if (c.evade) { v = Math.min(v, ahead < 30 && ahead > 0 ? 4 : 7); target = 12 * c.dir; }
       c.speed = c.speed ?? v; c.speed += Math.max((c.evade ? -12 : -8) * dt, Math.min(2.2 * dt, v - c.speed)); c.speed = Math.max(0, c.speed);
-      const before = c.off, move = (c.evade ? 5 : Math.min(2.4, .4 + c.speed * .3)) * dt;
+      const before = c.off, move = Math.min(2.4, c.speed * .18) * dt;
       c.base = (c.base ?? target) + Math.max(-move, Math.min(move, (target - (c.base ?? target)) * Math.min(1, dt * (c.evade ? 6 : 2))));
       c.off = c.base + ring(c);
       const slope = (roadX(c.z + 1) - roadX(c.z - 1)) / 2, ds = Math.min(c.speed * dt / Math.hypot(1, slope), Math.max(0, own.ahead - .8));
@@ -104,20 +104,27 @@ export function createTraffic(scene) {
       for (const [l, col] of c.mesh.userData.lamps) l.material.color.setHex(blink && (c.stop || c.evade || signal && Math.sign(l.position.x) === signal) ? 0xffa000 : col === 0xc01818 ? (v < c.speed - .5 || c.speed < 1 ? 0xff3030 : 0x7a1010) : col);
       // Solid contact with the player's bus.
       const reach = (c.len + bus.len) / 2, dz = bus.z - c.z, dx = bus.x - x;
+      c.cool = Math.max(0, (c.cool || 0) - dt);
       if (Math.abs(dz) < reach && Math.abs(dx) < 2.4) {
-        if (!c.touch) hit = true;
-        c.touch = true; c.speed = 0; bus.v = 0;
-        if (2.4 - Math.abs(dx) < reach - Math.abs(dz)) bus.x = x + (Math.sign(dx) || 1) * 2.41; else bus.z = c.z + (Math.sign(dz) || -1) * (reach + .01);
-      } else c.touch = false;
+        const side = Math.sign(dz) || c.dir, busV = bus.v * Math.cos(bus.h), closing = (c.speed * c.dir - busV) * side;
+        if (c.cool <= 0 && closing > .5) { hit = Math.max(hit, closing); c.cool = 1.5; }
+        if (2.4 - Math.abs(dx) < reach - Math.abs(dz)) { bus.x = x + (Math.sign(dx) || 1) * 2.45; bus.v *= 1 - Math.min(1, dt * 2); }
+        else {
+          // Only stop the player when driving INTO the car. The AI is the one moved clear.
+          if (busV * side < 0) bus.v = 0;
+          c.z = bus.z - side * (reach + .3);
+        }
+        c.speed = 0;
+      }
       c.mesh.visible = Math.abs(c.z - bus.z) < 260;
     }
     return hit;
   }
   function update(dt, bus) {
     // Fixed small steps keep motion smooth when a phone drops frames.
-    let hit = false;
+    let hit = 0;
     const n = Math.max(1, Math.ceil(Math.min(dt, .05) * 60));
-    for (let i = 0; i < n; i++) hit = step(Math.min(dt, .05) / n || .001, bus) || hit;
+    for (let i = 0; i < n; i++) hit = Math.max(hit, step(Math.min(dt, .05) / n || .001, bus));
     lights.forEach((l, i) => { const z = leg ? END - marks[i] : marks[i]; l.g.position.set(roadX(z), roadY(z), z); l.bulb.color.setHex(clock % 20 > 12 ? 0xff2a1a : 0x22dd44); });
     return hit;
   }
